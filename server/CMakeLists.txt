@@ -47,10 +47,8 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
             list(APPEND GCS_HARDEN_C ${flag})
         endif()
     endforeach()
-    # _FORTIFY_SOURCE needs optimisation; harmless (ignored) without it
-    if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
-        list(APPEND GCS_HARDEN_C -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2)
-    endif()
+    # Decide from the compiler's actual optimization level, not the build type.
+    list(APPEND GCS_HARDEN_C -include "${CMAKE_CURRENT_SOURCE_DIR}/src/gcs_fortify.h")
     if(NOT WIN32 AND NOT APPLE)
         list(APPEND GCS_HARDEN_LD -Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack)
     endif()

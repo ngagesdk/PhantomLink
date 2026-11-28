@@ -137,8 +137,9 @@ semantics; the bridge and DLL test suites pass unchanged.
 ### Build and deployment
 
 - Server binaries: stack protector, stack clash protection, CET where
-  supported, `_FORTIFY_SOURCE=2`, PIE, full RELRO, `BIND_NOW`, non-executable
-  stack; `/GS /sdl /guard:cf` on MSVC. Flags are probed per compiler.
+  supported, `_FORTIFY_SOURCE=2` when compiling with optimization, PIE, full
+  RELRO, `BIND_NOW`, non-executable stack; `/GS /sdl /guard:cf` on MSVC.
+  Flags are probed per compiler.
 - systemd unit: device, kernel, namespace and system call restrictions,
   empty capability set, `MemoryDenyWriteExecute`, restricted address
   families.
