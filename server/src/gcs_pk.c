@@ -27,7 +27,7 @@ typedef struct
 {
     char name[NAMESZ];
     int area;        /* map area (-1: never told)                    */
-    gc_u8 look[4];   /* castle, transporter, mark, colour            */
+    gc_u8 look[4];   /* unit level, castle, transporter, mark        */
     gc_u32 vp, loot; /* victory points and loot of the last summary  */
     gc_u8 summary[SUMSZ];
     int has_summary;

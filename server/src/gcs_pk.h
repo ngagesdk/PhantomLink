@@ -12,7 +12,8 @@
  *  The server does three jobs:
  *
  *    kingdoms   who is online in which area of the map, and what their
- *               kingdom looks like (castle, transporter, mark, colour);
+ *               kingdom looks like (unit level, castle, transporter,
+ *               mark; passed on as the game sent them);
  *               the search for enemy kingdoms lists up to five of them
  *    relay      scouting, attacks and chat messages go from one player's
  *               game to the other's (the defender's game answers them);
