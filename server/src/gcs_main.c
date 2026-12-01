@@ -52,8 +52,11 @@ static int sock_err(void) { return errno; }
 #define SEND_FLAGS 0
 #endif
 
+#include "gcs_accounts.h"
 #include "gcs_core.h"
 #include "gcs_direct.h"
+#include "gcs_native.h"
+#include "gcs_sync.h"
 #include <errno.h>
 #include <limits.h>
 #include <signal.h>
@@ -764,6 +767,8 @@ typedef struct
     gcs_config core;
     char logfile[256];
     int status_interval;
+    int sync_port;
+    char sync_dir[256];
     int direct; /* direct Arena clients (GPRS) */
     char direct_bind[64];
     int direct_http_port; /* 0: off */
@@ -842,6 +847,9 @@ static int set_option(app_cfg *a, const char *key, const char *val)
     if (!strcmp(key, "arena_accounts")) {
         return set_str(a->core.arena_accounts, sizeof(a->core.arena_accounts), val) ? 1 : -1;
     }
+    if (!strcmp(key, "sync_dir")) {
+        return set_str(a->sync_dir, sizeof(a->sync_dir), val) ? 1 : -1;
+    }
     if (!strcmp(key, "tournaments")) {
         return set_str(a->core.tournaments, sizeof(a->core.tournaments), val) ? 1 : -1;
     }
@@ -895,6 +903,7 @@ static int set_option(app_cfg *a, const char *key, const char *val)
     NUM("conn_burst", 1, 10000, g_conn_burst)
     NUM("conn_rate", 1, 10000, g_conn_rate)
     NUM("limit_loopback", 0, 1, g_limit_loopback)
+    NUM("sync_port", 0, 65535, a->sync_port)
     NUM("direct", 0, 1, a->direct)
     NUM("direct_http_port", 0, 65535, a->direct_http_port)
     NUM("direct_xmpp_port", 0, 65535, a->direct_xmpp_port)
@@ -964,6 +973,7 @@ static void usage(const char *argv0)
            "  --name=TEXT          server name shown to devices\n"
            "  --access_key=TEXT    require this key from bridges (default none)\n"
            "  --arena_accounts=PATH Arena accounts, shared by all Arena games (empty: not kept)\n"
+           "  --sync_port=N --sync_dir=DIR  optional loopback save sync (POSIX only; see docs/SAVE_SYNC.md)\n"
            "  --rifts_data=PATH    Rifts: Promise of Power battles and turns (empty: not kept)\n"
            "  --habbo_data=PATH    Habbo Islands: Habbo Console friends and messages (empty: not kept)\n"
            "  --scores_data=PATH   Arena leaderboards and skill points over SegaChat (Ashen, Worms World Party; empty: not kept)\n"
@@ -1001,6 +1011,7 @@ int main(int argc, char *argv[])
 {
     app_cfg a;
     gcs_io io;
+    gcs_sync *sync = NULL;
     sock_t lfd, ufd = SOCK_INVALID;
     sock_t dhttp = SOCK_INVALID, dxmpp = SOCK_INVALID, dhabbo = SOCK_INVALID;
     int i;
@@ -1122,6 +1133,21 @@ int main(int argc, char *argv[])
         return 1;
     }
     gcs_core_set_random(g_core, core_random, NULL);
+    if (a.sync_port) {
+        gcs_accounts *accounts = gcs_native_accounts(gcs_core_native(g_core));
+        FILE *account_file = a.core.arena_accounts[0] ? fopen(a.core.arena_accounts, "rb") : NULL;
+        int have_accounts = account_file && gcs_accounts_count(accounts) > 0;
+        if (account_file) {
+            fclose(account_file);
+        }
+        if (!have_accounts || !a.sync_dir[0] ||
+            !(sync = gcs_sync_create((unsigned)a.sync_port, a.sync_dir, accounts))) {
+            logmsg(0, "cannot start save sync (requires a readable existing account file with accounts and an exclusive writable directory; POSIX only)");
+            gcs_core_destroy(g_core);
+            return 1;
+        }
+        logmsg(2, "save sync listening on 127.0.0.1:%d", a.sync_port);
+    }
     for (i = 0; i < GCSD_MAX_CONNS; i++) {
         g_dconns[i].fd = SOCK_INVALID;
     }
@@ -1298,6 +1324,7 @@ int main(int argc, char *argv[])
                 }
             }
         }
+        gcs_sync_poll(sync, now);
         gcs_core_poll(g_core, now);
         for (i = 0; i < MAX_CONNS; i++) {
             if (g_conns[i].used && g_conns[i].closing) {
@@ -1358,6 +1385,7 @@ int main(int argc, char *argv[])
     if (g_dudp != SOCK_INVALID) {
         sock_close(g_dudp);
     }
+    gcs_sync_destroy(sync);
     gcs_core_destroy(g_core);
     sock_close(lfd);
     if (ufd != SOCK_INVALID) {

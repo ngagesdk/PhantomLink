@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Real socket, restart, isolation, and compare-and-swap tests for save sync."""
+import base64
+import concurrent.futures
+import hashlib
+import http.client
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+SERVER = os.path.abspath(sys.argv[1])
+ROOT = Path.cwd() / "sync-test-data"
+ROUTE = "/v1/phantom-kingdom/save"
+LIMIT = 1024 * 1024
+
+
+def port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def authorization(user, password="pw"):
+    return "Basic " + base64.b64encode((user + ":" + password).encode()).decode()
+
+
+def request(p, method="GET", user="Alice", password="pw", body=None, headers=None, path=ROUTE):
+    h = {"Authorization": authorization(user, password)}
+    h.update(headers or {})
+    conn = http.client.HTTPConnection("127.0.0.1", p, timeout=20)
+    conn.request(method, path, body=body, headers=h)
+    r = conn.getresponse()
+    result = (r.status, dict(r.getheaders()), r.read())
+    conn.close()
+    return result
+
+
+def raw(p, data):
+    with socket.create_connection(("127.0.0.1", p), timeout=10) as sock:
+        sock.settimeout(10)
+        sock.sendall(data)
+        response = b""
+        while True:
+            part = sock.recv(65536)
+            if not part:
+                break
+            response += part
+        return int(response.split(b" ", 2)[1])
+
+
+def start(p, bridge, accounts, directory):
+    args = [SERVER, "--port=" + str(bridge), "--discovery=0", "--status_interval=0",
+            "--arena_accounts=" + str(accounts), "--sync_dir=" + str(directory), "--sync_port=" + str(p)]
+    proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    for _ in range(100):
+        if proc.poll() is not None:
+            raise AssertionError("server exited during startup: " + str(proc.returncode))
+        try:
+            with socket.create_connection(("127.0.0.1", p), timeout=.1):
+                return proc
+        except OSError:
+            time.sleep(.05)
+    proc.terminate()
+    proc.wait(timeout=10)
+    raise AssertionError("server did not start")
+
+
+def stop(proc):
+    proc.terminate()
+    proc.wait(timeout=10)
+    assert proc.returncode == 0, proc.returncode
+
+
+def main():
+    ROOT.mkdir()  # Never overwrite an existing directory.
+    proc = None
+    try:
+        directory = ROOT / "archives"
+        directory.mkdir()
+        accounts = ROOT / "accounts.txt"
+        digest = hashlib.sha1(b"pw").hexdigest()
+        accounts.write_text("".join(f"{user}\tpwsha1\t{digest}\n{user}\timei\t{imei}\n"
+                                    for user, imei in (("Alice", "111"), ("Bob", "222"), ("../victim", "333"))))
+        original_accounts = accounts.read_bytes()
+        p, bridge = port(), port()
+        while bridge == p:
+            bridge = port()
+        missing = subprocess.run([SERVER, "--port=" + str(bridge), "--discovery=0",
+                                  "--arena_accounts=" + str(ROOT / "missing"),
+                                  "--sync_dir=" + str(directory), "--sync_port=" + str(p)],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+        assert missing.returncode != 0
+        proc = start(p, bridge, accounts, directory)
+        result = request(p, user="Nobody")
+        assert result[0] == 401, result
+        assert request(p, password="bad")[0] == 401
+        assert request(p)[0] == 404
+        assert request(p, "PUT", body=b"one")[0] == 428
+        status, headers, _ = request(p, "PUT", body=b"\0first\xff", headers={"If-None-Match": "*"})
+        assert status == 201 and headers["ETag"] == '"1"', (status, headers)
+        assert request(p, user="Bob")[0] == 404
+        assert request(p, user="ALICE")[2] == b"\0first\xff"
+        assert request(p, "PUT", body=b"x", headers={"If-None-Match": "*"})[0] == 412
+        assert request(p, "PUT", body=b"x", headers={"If-Match": '"2"'})[0] == 412
+        assert request(p, "PUT", user="Bob", body=b"b", headers={"If-Match": '"1"'})[0] == 412
+        assert request(p, "PUT", user="../victim", body=b"unsafe-name", headers={"If-None-Match": "*"})[0] == 201
+        assert not (ROOT / "victim").exists()
+        assert request(p, user="../victim")[2] == b"unsafe-name"
+        assert request(p, "PUT", body=b"x", headers={"If-Match": 'W/"1"'})[0] == 400
+        assert request(p, "PUT", body=b"x", headers={"If-Match": '"1"', "If-None-Match": "*"})[0] == 400
+        auth = authorization("Alice").encode()
+        prefix = b"PUT " + ROUTE.encode() + b" HTTP/1.1\r\nAuthorization: " + auth + b"\r\n"
+        assert raw(p, prefix + b"If-Match: \"1\"\r\n\r\n") == 411
+        assert raw(p, prefix + b"Content-Length: 1\r\nContent-Length: 1\r\nIf-Match: \"1\"\r\n\r\nx") == 400
+        assert raw(p, prefix + b"Transfer-Encoding: chunked\r\nContent-Length: 0\r\n\r\n") == 400
+        assert raw(p, prefix + b"Content-Length: 1048577\r\nIf-Match: \"1\"\r\n\r\n") == 413
+        with socket.create_connection(("127.0.0.1", p), timeout=10) as sock:
+            sock.sendall(prefix + b"Content-Length: 10\r\nIf-Match: \"1\"\r\n\r\nabc")
+        assert request(p)[2] == b"\0first\xff"
+        oversized = b"GET " + ROUTE.encode() + b" HTTP/1.1\r\nX: "
+        assert raw(p, oversized + b"a" * (8192 - len(oversized))) == 431
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            futures = [pool.submit(request, p, "PUT", "Alice", "pw", data, {"If-Match": '"1"'})
+                       for data in (b"winner-a", b"winner-b")]
+            results = [f.result() for f in futures]
+        assert sorted(r[0] for r in results) == [200, 412], results
+        status, headers, data = request(p)
+        assert status == 200 and headers["ETag"] == '"2"' and data in (b"winner-a", b"winner-b")
+        assert request(p, "PUT", body=b"z" * LIMIT, headers={"If-Match": '"2"'})[0] == 200
+        assert request(p)[2] == b"z" * LIMIT
+        other = subprocess.run([SERVER, "--port=" + str(port()), "--discovery=0",
+                                "--arena_accounts=" + str(accounts), "--sync_dir=" + str(directory),
+                                "--sync_port=" + str(port())], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=10)
+        assert other.returncode != 0, "second instance acquired the same store"
+        stop(proc)
+        proc = start(p, bridge, accounts, directory)
+        status, headers, data = request(p)
+        assert status == 200 and headers["ETag"] == '"3"' and data == b"z" * LIMIT
+        assert request(p, "PUT", body=b"", headers={"If-Match": '"3"'})[0] == 200
+        assert request(p)[2] == b""
+        stop(proc)
+        proc = None
+        # A symlink in place of an archive must never be followed.
+        bob = directory / "426f62"
+        bob.symlink_to(accounts)
+        proc = start(p, bridge, accounts, directory)
+        assert request(p, user="Bob")[0] == 500
+        assert request(p, "PUT", user="Bob", body=b"x", headers={"If-None-Match": "*"})[0] == 500
+        assert accounts.read_bytes() == original_accounts
+        stop(proc)
+        proc = None
+        alice = directory / "416c696365"
+        alice.write_bytes(b"\xff" * 8 + b"last")
+        proc = start(p, bridge, accounts, directory)
+        status, headers, data = request(p)
+        assert status == 200 and headers["ETag"] == '"18446744073709551615"' and data == b"last"
+        assert request(p, "PUT", body=b"x", headers={"If-Match": headers["ETag"]})[0] == 500
+        stop(proc)
+        proc = None
+        alice.write_bytes(b"corrupt")
+        proc = start(p, bridge, accounts, directory)
+        assert request(p)[0] == 500
+        assert request(p, "PUT", body=b"x", headers={"If-None-Match": "*"})[0] == 500
+        stop(proc)
+        proc = None
+        print("sync integration tests passed")
+    finally:
+        if proc and proc.poll() is None:
+            proc.terminate()
+            proc.wait(timeout=10)
+        shutil.rmtree(ROOT)
+
+
+if __name__ == "__main__":
+    main()
+

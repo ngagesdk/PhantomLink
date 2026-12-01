@@ -39,6 +39,8 @@ games' server logic is handled.
 - An N-Gage app that installs everything a game needs with a few clicks.
 - N-Gage Arena: accounts, chat login and game services for selected games.
 - Other online services, such as the Habbo Console of Habbo Islands.
+- Optional account-bound PhantomKingdom save storage on POSIX servers; see
+  [docs/SAVE_SYNC.md](docs/SAVE_SYNC.md) for deployment and API details.
 
 ## Quickstart
 

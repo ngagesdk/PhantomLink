@@ -103,10 +103,37 @@ static void test_old_file(void)
     remove(FILE_NAME);
 }
 
+static void test_check_without_binding(void)
+{
+    char canon[GCSA_MAX_NAME + 1];
+    gcs_accounts *a = gcs_accounts_create(NULL, NULL, NULL);
+    CHECK(a != NULL);
+    if (!a) {
+        return;
+    }
+    CHECK_EQ(gcs_accounts_login(a, "Alice", "password", NULL), GCSA_CREATED);
+    CHECK_EQ(gcs_accounts_check(a, "nobody", "password"), GCSA_UNKNOWN_USER);
+    CHECK_EQ(gcs_accounts_count(a), 1);
+    CHECK_EQ(gcs_accounts_check(a, "ALICE", "wrong"), GCSA_BAD_PASSWORD);
+    CHECK_EQ(gcs_accounts_check(a, "ALICE", ""), GCSA_BAD_PASSWORD);
+    CHECK_EQ(gcs_accounts_check(a, "ALICE", "password"), GCSA_OK);
+    CHECK(gcs_accounts_exists(a, "alice", canon));
+    CHECK(!strcmp(canon, "Alice"));
+    CHECK(!strcmp(gcs_accounts_get(a, "Alice", "imei"), ""));
+    CHECK_EQ(gcs_accounts_login(a, "Alice", "password", "1111"), GCSA_OK);
+    CHECK_EQ(gcs_accounts_check(a, "alice", "password"), GCSA_OK);
+    CHECK_EQ(gcs_accounts_login(a, "Alice", "password", "2222"), GCSA_OTHER_DEVICE);
+    CHECK_EQ(gcs_accounts_set_password(a, "Alice", "new"), 0);
+    CHECK_EQ(gcs_accounts_check(a, "Alice", "password"), GCSA_BAD_PASSWORD);
+    CHECK_EQ(gcs_accounts_check(a, "Alice", "new"), GCSA_OK);
+    gcs_accounts_destroy(a);
+}
+
 int main(void)
 {
     RUN(test_sha1);
     RUN(test_binding);
     RUN(test_old_file);
+    RUN(test_check_without_binding);
     TEST_MAIN_END();
 }
