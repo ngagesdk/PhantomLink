@@ -475,7 +475,15 @@ static bool btInit(const char *name, const String &pin)
 #endif
         return false;
     }
-    esp_bt_dev_set_device_name(name);
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 3, 0)
+    esp_err_t nameErr = esp_bt_gap_set_device_name(name);
+#else
+    esp_err_t nameErr = esp_bt_dev_set_device_name(name);
+#endif
+    if (nameErr != ESP_OK) {
+        Serial.printf("Bluetooth device name could not be set: %d\n", (int)nameErr);
+        return false;
+    }
 
     /* The N-Gage only supports Bluetooth 1.1 legacy PIN pairing: fixed PIN. */
     esp_bt_pin_code_t code = {};
