@@ -22,7 +22,7 @@ phone forwards the game to a PhantomLink server over Wi-Fi or mobile data.
 
 | Setting | gcbridge.ini | Default |
 |---|---|---|
-| Find server automatically / Server address | `server` | auto; manual address defaults to `188.68.43.183` |
+| Find server automatically / Server address | `server` | auto; manual address defaults to `ngage.mupf.dev` |
 | Port | `port` | 9888 |
 | Access key | `key` | `ngage` |
 | Pairing PIN | `pin` | 1234 |
