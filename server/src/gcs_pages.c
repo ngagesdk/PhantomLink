@@ -315,8 +315,9 @@ static void list_item(list *l, long content_id, const char *game, const char *us
         return;
     }
     l->shown++;
-    putf(b, "<itemNode index=\"%ld\" contentId=\"%ld\" gameId=\"%s\" username=\"", i, content_id,
-         game && game[0] ? game : "0");
+    putf(b, "<itemNode index=\"%ld\" contentId=\"%ld\" gameId=\"", i, content_id);
+    putx(b, game && game[0] ? game : "0"); /* reported by clients: escaped like every other value */
+    put(b, "\" username=\"");
     putx(b, username ? username : "");
     put(b, "\" mediaPath=\"\">");
     put(b, label);

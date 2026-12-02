@@ -76,6 +76,12 @@ int gcs_accounts_login_sha1(gcs_accounts *a, const char *user, const char *sha1_
 /** Check without creating: GCSA_OK, GCSA_UNKNOWN_USER or GCSA_BAD_PASSWORD. */
 int gcs_accounts_check(gcs_accounts *a, const char *user, const char *password);
 
+/** Other secrets that guard an account (security answers): 1 while the
+ *  account may still be guessed at, and count a wrong guess.  Wrong
+ *  passwords in login and check count the same way. */
+int gcs_accounts_guess_allowed(gcs_accounts *a, const char *user);
+void gcs_accounts_guess_failed(gcs_accounts *a, const char *user);
+
 /** 1 if the account exists.  The exact spelling of the name (logins
  *  ignore case) is copied to canon when it is not NULL. */
 int gcs_accounts_exists(gcs_accounts *a, const char *user, char canon[GCSA_MAX_NAME + 1]);

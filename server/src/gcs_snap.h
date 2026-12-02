@@ -60,7 +60,8 @@ typedef struct gcs_snap gcs_snap;
  * (castle, units, ...), so a player who spends a few minutes there sends
  * and acknowledges nothing.  A lost bridge is noticed separately
  * (gcs_snap_peer_gone), and a proper logout ends the session at once. */
-#define GCSS_IDLE_MS 1800000 /* 30 minutes */
+#define GCSS_IDLE_MS  1800000 /* 30 minutes */
+#define GCSS_LOGIN_MS 15000   /* a session without a login, at most */
 /* A user whose chat connection (TCP) closed and whose SNAP session then
  * stays silent this long is gone: its game was closed or killed, or the
  * phone left the network.  Without this a player who drops out of a

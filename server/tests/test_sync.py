@@ -132,13 +132,24 @@ def main():
         assert status == 200 and headers["ETag"] == '"2"' and data in (b"winner-a", b"winner-b")
         assert request(p, "PUT", body=b"z" * LIMIT, headers={"If-Match": '"2"'})[0] == 200
         assert request(p)[2] == b"z" * LIMIT
+        # Online guessing is throttled per account name; other accounts still work.
+        for _ in range(10):
+            assert request(p, user="bob", password="guess")[0] == 401
+        status, headers, _ = request(p, user="Bob")
+        assert status == 429 and headers.get("Retry-After") == "60", (status, headers)
+        assert request(p)[0] == 200
         other = subprocess.run([SERVER, "--port=" + str(port()), "--discovery=0",
                                 "--arena_accounts=" + str(accounts), "--sync_dir=" + str(directory),
                                 "--sync_port=" + str(port())], stdout=subprocess.DEVNULL,
                                stderr=subprocess.DEVNULL, timeout=10)
         assert other.returncode != 0, "second instance acquired the same store"
         stop(proc)
+        # A temporary file left by an interrupted upload is removed at startup.
+        stale = directory / ".sync-1-1"
+        stale.write_bytes(b"partial")
         proc = start(p, bridge, accounts, directory)
+        assert not stale.exists() and (directory / ".sync-lock").exists()
+        assert request(p, user="Bob")[0] == 404  # throttling does not survive a restart
         status, headers, data = request(p)
         assert status == 200 and headers["ETag"] == '"3"' and data == b"z" * LIMIT
         assert request(p, "PUT", body=b"", headers={"If-Match": '"3"'})[0] == 200

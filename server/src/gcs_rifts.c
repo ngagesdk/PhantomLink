@@ -23,18 +23,19 @@
 /* stream key of the game ("ArenaProtocolKey") */
 static const unsigned char KEY[GCS_RC_KEYLEN] = { 0x2c, 0xde, 0xcb, 0x4a, 0xa5, 0x6a, 0x35, 0x07 };
 
-#define MAX_PLAYERS   64
-#define MAX_ACTIONS   32 /* actions in progress, all players  */
-#define MAX_STREAM    (256u * 1024u)
-#define NAME_LEN      32  /* char fields in the rows           */
-#define MAX_DEVICES   8   /* MAX_NETWORK_PLAYERS               */
-#define MAX_SEARCH    24  /* challenges per search             */
-#define STATS         265 /* CS_NUM                            */
-#define ENTITY_FIXED  (8 + 8 + 4 + 4 + 4 + NAME_LEN + NAME_LEN + 4 * STATS)
-#define ATTR_SIZE     24
-#define ENTITY_MAX    (ENTITY_FIXED + 4 + 64 * ATTR_SIZE)
-#define BATTLE_SIZE   164
-#define POWER_VERSION 1
+#define MAX_PLAYERS      64
+#define MAX_ACTIONS      32 /* actions in progress, all players  */
+#define MAX_USER_ACTIONS 4  /* actions in progress, one player */
+#define MAX_STREAM       (256u * 1024u)
+#define NAME_LEN         32  /* char fields in the rows           */
+#define MAX_DEVICES      8   /* MAX_NETWORK_PLAYERS               */
+#define MAX_SEARCH       24  /* challenges per search             */
+#define STATS            265 /* CS_NUM                            */
+#define ENTITY_FIXED     (8 + 8 + 4 + 4 + 4 + NAME_LEN + NAME_LEN + 4 * STATS)
+#define ATTR_SIZE        24
+#define ENTITY_MAX       (ENTITY_FIXED + 4 + 64 * ATTR_SIZE)
+#define BATTLE_SIZE      164
+#define POWER_VERSION    1
 
 /* battle states */
 #define WAITING_FOR_PLAYER 0
@@ -1809,16 +1810,19 @@ static void on_server_msg(gcs_rifts *r, gc_u32 uid, const unsigned char *d, size
     len = (i32)le32(d + 16);
     total = (i32)le32(d + 20);
     if (len < 0 || len > GCSR_CHUNK || (size_t)len + 24 > n || total < 0 || (size_t)total > MAX_STREAM ||
-        offset < 0 || offset % GCSR_CHUNK != 0 || offset + len > total) {
+        offset < 0 || offset % GCSR_CHUNK != 0 || len > total || (size_t)offset > (size_t)total - (size_t)len) {
         LOG_W("user %08x: bad server message (offset %d, length %d of %d)", uid, offset, len, total);
         return;
     }
     a = find_action(r, uid, object);
     if (!a) {
-        int i;
+        int i, mine = 0;
+        for (i = 0; i < MAX_ACTIONS; i++) {
+            mine += r->actions[i].used && r->actions[i].uid == uid;
+        }
         for (i = 0; i < MAX_ACTIONS && r->actions[i].used; i++) {
         }
-        if (i == MAX_ACTIONS) {
+        if (i == MAX_ACTIONS || mine >= MAX_USER_ACTIONS) {
             LOG_W("user %08x: too many actions in progress", uid);
             send_cancel(r, uid, object, CR_ACTION_FAILED);
             return;
@@ -1841,6 +1845,14 @@ static void on_server_msg(gcs_rifts *r, gc_u32 uid, const unsigned char *d, size
     }
     if (a->sending) {
         return; /* a late duplicate */
+    }
+    /* The buffer was sized by the first chunk: every later chunk must agree
+     * with it, and be complete (no unwritten, uninitialized holes). */
+    if ((size_t)total != a->rx_total || type != a->type ||
+        (a->rx_total && (size_t)len != ((size_t)offset + GCSR_CHUNK <= a->rx_total ? (size_t)GCSR_CHUNK
+                                                                                   : a->rx_total - (size_t)offset))) {
+        LOG_W("user %08x: inconsistent server message (offset %d, length %d of %d)", uid, offset, len, total);
+        return;
     }
     if (!a->rx_total) {
         run_action(r, a);

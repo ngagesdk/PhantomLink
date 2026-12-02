@@ -186,6 +186,14 @@ static void logmsg(int level, const char *fmt, ...)
     log_line(NULL, level, line);
 }
 
+static void sync_log(void *ctx, int level, const char *line)
+{
+    (void)ctx;
+    if (level <= g_log_level) {
+        log_line(NULL, level, line);
+    }
+}
+
 /* ---- randomness ---- */
 
 /* Fill buf from the operating system CSPRNG; 0 on success. */
@@ -1141,7 +1149,7 @@ int main(int argc, char *argv[])
             fclose(account_file);
         }
         if (!have_accounts || !a.sync_dir[0] ||
-            !(sync = gcs_sync_create((unsigned)a.sync_port, a.sync_dir, accounts))) {
+            !(sync = gcs_sync_create((unsigned)a.sync_port, a.sync_dir, accounts, sync_log, NULL))) {
             logmsg(0, "cannot start save sync (requires a readable existing account file with accounts and an exclusive writable directory; POSIX only)");
             gcs_core_destroy(g_core);
             return 1;

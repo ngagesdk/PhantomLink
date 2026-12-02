@@ -172,6 +172,21 @@ static void test_direct(void)
     r = LOGIN(&socks[2], IP_A, 1502, "alice", "nope", "350000000000011");
     CHECK(strstr(r, "xsd:boolean\">false<") && !strstr(r, "Set-Cookie"));
 
+    /* Security: without a session cookie a request from the shared address
+     * acts as the latest login there (bob); it must not change his password
+     * without the old one, which would hand anyone behind the same carrier
+     * address the account (and its save sync archive). */
+    r = http(&socks[2], IP_A, 1510, "changePassword", "<newPassword xsi:type=\"xsd:string\">owned</newPassword>\n");
+    CHECK(strstr(r, "<errorCode xsi:type=\"xsd:int\">1</errorCode>"));
+    r = LOGIN(&socks[2], IP_A, 1511, "bob", "owned", "350000000000012");
+    CHECK(strstr(r, "xsd:boolean\">false<"));
+    r = http(&socks[2], IP_A, 1512, "changePassword",
+             "<oldPassword xsi:type=\"xsd:string\">pw2</oldPassword>\n"
+             "<newPassword xsi:type=\"xsd:string\">pw2</newPassword>\n");
+    CHECK(strstr(r, "<errorCode xsi:type=\"xsd:int\">0</errorCode>"));
+    r = LOGIN(&socks[2], IP_A, 1513, "bob", "pw2", "350000000000012");
+    CHECK(strstr(r, "xsd:boolean\">true<"));
+
     /* both can log in to SNAP from that address, the earlier login too */
     ul = snap_login(u, "alice");
     udp_len = 0;

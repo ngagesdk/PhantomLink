@@ -4,8 +4,11 @@
 
 #ifdef _WIN32
 /* The durable POSIX storage implementation is not available on Windows. */
-gcs_sync *gcs_sync_create(unsigned port, const char *directory, struct gcs_accounts *accounts)
+gcs_sync *gcs_sync_create(unsigned port, const char *directory, struct gcs_accounts *accounts, gcs_sync_log_fn log,
+                          void *ctx)
 {
+    (void)log;
+    (void)ctx;
     (void)port;
     (void)directory;
     (void)accounts;
@@ -20,10 +23,12 @@ void gcs_sync_destroy(gcs_sync *s) { (void)s; }
 #else
 #define _POSIX_C_SOURCE 200809L
 #include <arpa/inet.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
 #include <netinet/in.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,11 +40,25 @@ void gcs_sync_destroy(gcs_sync *s) { (void)s; }
 #include <sys/types.h>
 #include <unistd.h>
 
-#define SYNC_LIMIT   (1024u * 1024u)
-#define HEADER_LIMIT 8192u
-#define CLIENTS      16
-#define TIMEOUT_MS   30000u
-#define ROUTE        "/v1/phantom-kingdom/save"
+#define SYNC_LIMIT     (1024u * 1024u)
+#define HEADER_LIMIT   8192u
+#define CLIENTS        16
+#define TIMEOUT_MS     30000u
+#define ROUTE          "/v1/phantom-kingdom/save"
+/* Online guessing: failed logins per account name, and over all names
+ * (password spraying), before further attempts get 429 for a while. */
+#define FAIL_SLOTS     64
+#define FAIL_PER_NAME  10
+#define FAIL_NAME_MS   (15u * 60u * 1000u)
+#define FAIL_GLOBAL    60
+#define FAIL_GLOBAL_MS (60u * 1000u)
+
+typedef struct
+{
+    char name[GCSA_MAX_NAME + 1]; /* lower case; "" unused */
+    gc_u32 since;
+    unsigned fails;
+} failure;
 
 typedef struct
 {
@@ -58,8 +77,101 @@ struct gcs_sync
     int listener, dir, lock;
     unsigned long sequence;
     struct gcs_accounts *accounts;
+    gcs_sync_log_fn log;
+    void *log_ctx;
+    gc_u32 now;
+    gc_u32 global_since;
+    unsigned global_fails;
+    failure failures[FAIL_SLOTS];
     client clients[CLIENTS];
 };
+
+static void slog(gcs_sync *s, int level, const char *fmt, ...)
+{
+    char line[300];
+    va_list ap;
+    if (!s->log) {
+        return;
+    }
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof(line), fmt, ap);
+    va_end(ap);
+    s->log(s->log_ctx, level, line);
+}
+
+/* A peer supplied name for the log: printable ASCII only, bounded. */
+static void printable(const char *in, char out[GCSA_MAX_NAME + 3])
+{
+    size_t i;
+    for (i = 0; in[i] && i < GCSA_MAX_NAME; i++) {
+        unsigned char ch = (unsigned char)in[i];
+        out[i] = (ch >= 0x20 && ch < 0x7f) ? (char)ch : '?';
+    }
+    if (in[i]) {
+        out[i++] = '.';
+        out[i++] = '.';
+    }
+    out[i] = 0;
+}
+
+/* The failure record of an account name (ASCII case-insensitive, like the
+ * account store); with create, a new one replaces the oldest when full. */
+static failure *failure_find(gcs_sync *s, const char *user, int create)
+{
+    char key[GCSA_MAX_NAME + 1];
+    failure *slot = NULL;
+    size_t i, k = strlen(user);
+    if (k == 0 || k > GCSA_MAX_NAME) {
+        return NULL; /* never an account name */
+    }
+    for (i = 0; i <= k; i++) {
+        key[i] = (user[i] >= 'A' && user[i] <= 'Z') ? (char)(user[i] + 32) : user[i];
+    }
+    for (i = 0; i < FAIL_SLOTS; i++) {
+        failure *f = &s->failures[i];
+        if (f->name[0] && (gc_u32)(s->now - f->since) >= FAIL_NAME_MS) {
+            f->name[0] = 0; /* its window is over */
+        }
+        if (f->name[0] && !strcmp(f->name, key)) {
+            return f;
+        }
+        if (!slot || (slot->name[0] && (!f->name[0] || (gc_u32)(s->now - f->since) > (gc_u32)(s->now - slot->since)))) {
+            slot = f;
+        }
+    }
+    if (!create) {
+        return NULL;
+    }
+    memset(slot, 0, sizeof(*slot));
+    memcpy(slot->name, key, k + 1);
+    slot->since = s->now;
+    return slot;
+}
+
+static int throttled(gcs_sync *s, const char *user)
+{
+    failure *f = failure_find(s, user, 0);
+    if ((gc_u32)(s->now - s->global_since) >= FAIL_GLOBAL_MS) {
+        s->global_since = s->now;
+        s->global_fails = 0;
+    }
+    return s->global_fails >= FAIL_GLOBAL || (f && f->fails >= FAIL_PER_NAME);
+}
+
+static void auth_failed(gcs_sync *s, const char *user)
+{
+    char shown[GCSA_MAX_NAME + 3];
+    failure *f = failure_find(s, user, 1);
+    if (f && f->fails < FAIL_PER_NAME) {
+        f->fails++;
+    }
+    if (s->global_fails < FAIL_GLOBAL) {
+        s->global_fails++;
+    }
+    printable(user, shown);
+    slog(s, 1, "sync: authentication failed for '%s'%s", shown,
+         (f && f->fails >= FAIL_PER_NAME) || s->global_fails >= FAIL_GLOBAL ? " (now throttled)" : "");
+}
 
 static void close_client(client *c)
 {
@@ -90,7 +202,8 @@ static void response(client *c, int status, const char *reason, uint64_t revisio
                  "HTTP/1.1 %d %s\r\nConnection: close\r\nCache-Control: no-store\r\n"
                  "Content-Type: %s\r\nContent-Length: %zu\r\n%s%s\r\n",
                  status, reason, status == 200 && body ? "application/octet-stream" : "text/plain",
-                 length, tag, status == 401 ? "WWW-Authenticate: Basic realm=\"PhantomKingdom\"\r\n" : "");
+                 length, tag, status == 401 ? "WWW-Authenticate: Basic realm=\"PhantomKingdom\"\r\n" : status == 429 ? "Retry-After: 60\r\n"
+                                                                                                                     : "");
     if (n < 0 || (size_t)n >= sizeof(header)) {
         close_client(c);
         return;
@@ -176,10 +289,21 @@ static int authenticate(gcs_sync *s, client *c, const char *value)
         return 0;
     }
     *colon++ = 0;
+    if (throttled(s, (char *)decoded)) {
+        memset(decoded, 0, sizeof(decoded));
+        return -1;
+    }
     if (gcs_accounts_check(s->accounts, (char *)decoded, colon) != GCSA_OK ||
         !gcs_accounts_exists(s->accounts, (char *)decoded, c->account)) {
+        auth_failed(s, (char *)decoded);
         memset(decoded, 0, sizeof(decoded));
         return 0;
+    }
+    {
+        failure *f = failure_find(s, (char *)decoded, 0);
+        if (f) {
+            f->name[0] = 0; /* the right password: forget the failures */
+        }
     }
     gcs_sha1_hex(colon, strlen(colon), c->password_hash);
     memset(decoded, 0, sizeof(decoded));
@@ -294,9 +418,16 @@ static int parse_headers(gcs_sync *s, client *c)
             none = value;
         }
     }
-    if (!auth || !authenticate(s, c, auth)) {
-        error(c, 401, "Unauthorized");
-        return 0;
+    {
+        int ok = auth ? authenticate(s, c, auth) : 0;
+        if (ok < 0) {
+            error(c, 429, "Too Many Requests");
+            return 0;
+        }
+        if (!ok) {
+            error(c, 401, "Unauthorized");
+            return 0;
+        }
     }
     if (length > SYNC_LIMIT) {
         error(c, 413, "Content Too Large");
@@ -478,6 +609,7 @@ static void execute(gcs_sync *s, client *c)
         error(c, 500, "Storage Error");
         return;
     }
+    slog(s, 2, "sync: '%s' stored revision %" PRIu64 " (%zu bytes)", c->account, newrev, c->length);
     response(c, exists ? 200 : 201, exists ? "OK" : "Created", newrev, NULL, 0);
 }
 
@@ -543,7 +675,30 @@ static void service(gcs_sync *s, client *c, gc_u32 now)
     }
 }
 
-gcs_sync *gcs_sync_create(unsigned port, const char *directory, struct gcs_accounts *accounts)
+/* Temporary files of an earlier process that stopped mid-upload. The
+ * exclusive lock is held, so no other writer can own them. */
+static void remove_stale(gcs_sync *s)
+{
+    int fd = dup(s->dir);
+    DIR *d = fd >= 0 ? fdopendir(fd) : NULL;
+    struct dirent *e;
+    if (!d) {
+        if (fd >= 0) {
+            close(fd);
+        }
+        return;
+    }
+    while ((e = readdir(d)) != NULL) {
+        if (!strncmp(e->d_name, ".sync-", 6) && strcmp(e->d_name, ".sync-lock") &&
+            unlinkat(s->dir, e->d_name, 0) == 0) {
+            slog(s, 2, "sync: removed a stale temporary file");
+        }
+    }
+    closedir(d);
+}
+
+gcs_sync *gcs_sync_create(unsigned port, const char *directory, struct gcs_accounts *accounts, gcs_sync_log_fn log,
+                          void *ctx)
 {
     struct sockaddr_in addr;
     gcs_sync *s = (gcs_sync *)calloc(1, sizeof(*s));
@@ -556,6 +711,8 @@ gcs_sync *gcs_sync_create(unsigned port, const char *directory, struct gcs_accou
         s->clients[i].fd = -1;
     }
     s->accounts = accounts;
+    s->log = log;
+    s->log_ctx = ctx;
     if (!port || port > 65535 || !directory || !*directory || !accounts) {
         goto fail;
     }
@@ -567,6 +724,7 @@ gcs_sync *gcs_sync_create(unsigned port, const char *directory, struct gcs_accou
     if (s->lock < 0 || flock(s->lock, LOCK_EX | LOCK_NB) != 0) {
         goto fail;
     }
+    remove_stale(s);
     s->listener = socket(AF_INET, SOCK_STREAM, 0);
     if (s->listener < 0 || !nonblocking(s->listener)) {
         goto fail;
@@ -591,6 +749,7 @@ void gcs_sync_poll(gcs_sync *s, gc_u32 now)
     if (!s) {
         return;
     }
+    s->now = now;
     for (accepted = 0; accepted < CLIENTS; accepted++) {
         int fd = accept(s->listener, NULL, NULL);
         if (fd < 0) {

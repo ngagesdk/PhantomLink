@@ -1132,6 +1132,82 @@ static void test_fuzz(void)
     remove(DATA_FILE);
 }
 
+/* Security: a later chunk must not claim a larger stream than the first one
+ * (whose total sized the receive buffer), and one player must not hold all
+ * action slots. */
+static void test_sec_chunks(void)
+{
+    game *a = &G[0], *b = &G[1];
+    unsigned char m[24 + 384];
+    gcs_rifts_stats before, after;
+    int i;
+    remove(DATA_FILE);
+    setup();
+    memset(G, 0, sizeof(G));
+    a->port = 5003;
+    a->name = "alice";
+    a->auto_ack = 1;
+    login(a);
+    enter_room(a);
+    memset(m, 0x41, sizeof(m));
+    memset(m, 0, 24);
+    m[0] = GCSR_MSG_SERVER;
+    st32(m + 4, 0x60000000u);
+    m[8] = GCSR_TURN_COUNT;
+    st32(m + 12, 0);
+    st32(m + 16, 384);
+    st32(m + 20, 768); /* 768 bytes allocated, chunk 1 still missing */
+    rifts_send(a, m, sizeof(m));
+    st32(m + 12, 768 * 4);
+    st32(m + 20, 256u * 1024u); /* out of the 768 byte buffer before the fix */
+    rifts_send(a, m, sizeof(m));
+    st32(m + 12, 2147483520u); /* offset + length wrapped around before the fix */
+    st32(m + 20, 1);
+    rifts_send(a, m, sizeof(m));
+    st32(m + 12, 384);
+    st32(m + 16, 100); /* a short final chunk would leave bytes unwritten */
+    st32(m + 20, 768);
+    rifts_send(a, m, 24 + 100);
+    gcs_rifts_get_stats(R, &before);
+    a->n_in = 0;
+    /* more open actions than one player may have: the extra ones are cancelled */
+    for (i = 1; i < 40; i++) {
+        st32(m + 4, 0x60000000u + (gc_u32)i);
+        st32(m + 12, 0);
+        st32(m + 16, 384);
+        st32(m + 20, 768);
+        rifts_send(a, m, sizeof(m));
+    }
+    {
+        int cancels = 0;
+        msg *x;
+        while ((x = take(a, GCSS_OP_DATA)) != NULL) {
+            cancels += x->p[0] == GCSR_MSG_SERVER_CANCEL;
+        }
+        CHECK(cancels >= 30);
+    }
+    /* another player still gets an action slot */
+    b->port = 5004;
+    b->name = "bob";
+    b->auto_ack = 1;
+    login(b);
+    enter_room(b);
+    {
+        sw w;
+        answer r;
+        w.n = 0;
+        w64(&w, 999);
+        w32(&w, 0);
+        r = request(b, GCSR_DOWNLOAD_TURNS, w.d, w.n);
+        CHECK(!r.cancelled && r.d && r.len == 4);
+        free(r.d);
+    }
+    gcs_rifts_get_stats(R, &after);
+    CHECK(after.requests > before.requests);
+    teardown();
+    remove(DATA_FILE);
+}
+
 int main(int argc, char **argv)
 {
     g_verbose = argc > 1 && !strcmp(argv[1], "-v");
@@ -1139,5 +1215,6 @@ int main(int argc, char **argv)
     RUN(test_snap_stall);
     RUN(test_battle);
     RUN(test_fuzz);
+    RUN(test_sec_chunks);
     TEST_MAIN_END();
 }

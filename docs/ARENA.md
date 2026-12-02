@@ -151,7 +151,8 @@ see the reverse engineering notes below):
   food, hobbies and zodiac. The client sends game types as `favMusic` and music
   as `editFavorites` in its edit request; these wire names are also used in the
   account store. Also supported are `changePassword` (checks `oldPassword`
-  when the client sends it), the security question, and `errorCode 0` for every
+  when the client sends it; without it only for a request carrying the
+  login's session cookie, never for the shared bridge/address fallback), the security question, and `errorCode 0` for every
   other operation (1 when the request does not belong to a logged in user).
 - Device pages (news, support, lists): served from the folder `www_root`
   when set, `www_root/<game class>/n-gage/...` before `www_root/n-gage/...`

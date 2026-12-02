@@ -1263,7 +1263,10 @@ static void h_password(gcs_ssx *s, session *se, rd *r, gc_u32 now)
     } else {
         stored = gcs_accounts_get(s->acc, canon, "ssx_answer");
         answer_hash(answer, ah);
-        if (!stored[0] || strcmp(stored, ah)) {
+        if (!gcs_accounts_guess_allowed(s->acc, canon)) {
+            res = 5; /* throttled: a correct answer would hand out the account */
+        } else if (!stored[0] || strcmp(stored, ah)) {
+            gcs_accounts_guess_failed(s->acc, canon);
             res = 5; /* "wrong answer" */
         } else {
             /* only a hash of the old password is kept: hand out a new one */

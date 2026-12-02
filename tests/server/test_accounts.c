@@ -129,11 +129,42 @@ static void test_check_without_binding(void)
     gcs_accounts_destroy(a);
 }
 
+/* Security: names the file would read back as comments, and online guessing */
+static void test_sec_names_and_guessing(void)
+{
+    int i;
+    gcs_accounts *a = gcs_accounts_create(NULL, NULL, NULL);
+    CHECK(a != NULL);
+    if (!a) {
+        return;
+    }
+    CHECK_EQ(gcs_accounts_login(a, "#hidden", "pw", NULL), GCSA_BAD_NAME);
+    CHECK_EQ(gcs_accounts_login(a, "Carol", "secret", NULL), GCSA_CREATED);
+    for (i = 0; i < 20; i++) {
+        CHECK_EQ(gcs_accounts_check(a, "carol", "guess"), GCSA_BAD_PASSWORD);
+    }
+    /* now even the right password is refused for a while, on every path */
+    CHECK_EQ(gcs_accounts_check(a, "carol", "secret"), GCSA_BAD_PASSWORD);
+    CHECK_EQ(gcs_accounts_login(a, "carol", "secret", NULL), GCSA_BAD_PASSWORD);
+    CHECK(!gcs_accounts_guess_allowed(a, "Carol"));
+    /* other accounts are not affected */
+    CHECK_EQ(gcs_accounts_login(a, "Dave", "pw", NULL), GCSA_CREATED);
+    CHECK_EQ(gcs_accounts_check(a, "Dave", "pw"), GCSA_OK);
+    CHECK(gcs_accounts_guess_allowed(a, "Dave"));
+    for (i = 0; i < 20; i++) {
+        gcs_accounts_guess_failed(a, "Dave");
+    }
+    CHECK(!gcs_accounts_guess_allowed(a, "Dave"));
+    CHECK(!gcs_accounts_guess_allowed(a, "nobody"));
+    gcs_accounts_destroy(a);
+}
+
 int main(void)
 {
     RUN(test_sha1);
     RUN(test_binding);
     RUN(test_old_file);
     RUN(test_check_without_binding);
+    RUN(test_sec_names_and_guessing);
     TEST_MAIN_END();
 }

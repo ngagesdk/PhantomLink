@@ -437,8 +437,12 @@ static void session_new(gcs_native *n, const char *user, char *out, size_t cap)
     char seed[160], h[41];
     session *se = &n->sessions[n->next_session];
     n->next_session = (n->next_session + 1) % MAX_SESSIONS;
-    snprintf(seed, sizeof(seed), "%s|%lu|%lu|%p|%lu", user, (unsigned long)time(NULL), (unsigned long)clock(),
-             (void *)se, (unsigned long)++n->token_ctr);
+    /* The id is a bearer credential (it can change the password): mix in
+     * 128 bits from the CSPRNG when the host provides one. */
+    snprintf(seed, sizeof(seed), "%s|%lu|%lu|%p|%lu|%08lx%08lx%08lx%08lx", user, (unsigned long)time(NULL),
+             (unsigned long)clock(), (void *)se, (unsigned long)++n->token_ctr,
+             (unsigned long)(n->rnd ? n->rnd(n->rnd_ctx) : 0), (unsigned long)(n->rnd ? n->rnd(n->rnd_ctx) : 0),
+             (unsigned long)(n->rnd ? n->rnd(n->rnd_ctx) : 0), (unsigned long)(n->rnd ? n->rnd(n->rnd_ctx) : 0));
     gcs_sha1_hex(seed, strlen(seed), h);
     snprintf(se->id, sizeof(se->id), "PL%.32s", h);
     copy_str(se->user, user, sizeof(se->user));
@@ -582,7 +586,8 @@ static int soap_login(gcs_native *n, sbuf *b, const char *op, char *user, size_t
     return r;
 }
 
-static void soap_body(gcs_native *n, sbuf *b, const char *op, const char *user, const char *body, size_t blen)
+static void soap_body(gcs_native *n, sbuf *b, const char *op, const char *user, int by_session, const char *body,
+                      size_t blen)
 {
     char val[GCSA_MAX_VALUE + 1];
     int i, k, err = 0;
@@ -635,12 +640,17 @@ static void soap_body(gcs_native *n, sbuf *b, const char *op, const char *user, 
     }
     if (!strcmp(op, "changePassword")) {
         char old[GCSA_MAX_VALUE + 1];
+        int have_old = xml_field(body, blen, "oldPassword", old, sizeof(old)) ||
+                       xml_field(body, blen, "password", old, sizeof(old));
         if (!known || !xml_field(body, blen, "newPassword", val, sizeof(val)) || !val[0]) {
             err = 1;
-        } else if ((xml_field(body, blen, "oldPassword", old, sizeof(old)) ||
-                    xml_field(body, blen, "password", old, sizeof(old))) &&
-                   gcs_accounts_check(n->acc, user, old) != GCSA_OK) {
-            LOG_W("changePassword for '%s': the old password is wrong", user);
+        } else if (have_old ? gcs_accounts_check(n->acc, user, old) != GCSA_OK : !by_session) {
+            /* Without the old password only a request carrying the login's
+             * session cookie may change it: the fallback identity (the last
+             * login through the same bridge or public IP address) is shared
+             * by everyone behind that address, and the password also guards
+             * the account's save sync archive. */
+            LOG_W("changePassword for '%s': %s", user, have_old ? "the old password is wrong" : "no old password and no session");
             err = 1;
         } else {
             err = gcs_accounts_set_password(n->acc, user, val) != 0;
@@ -1081,11 +1091,12 @@ static int http_input(gcs_native *n, conn *c)
                 session_new(n, user, sid, sizeof(sid));
             }
         } else {
-            if (!session_user(n, cookie, user, sizeof(user))) {
+            int by_session = session_user(n, cookie, user, sizeof(user));
+            if (!by_session) {
                 copy_str(user, peer_user_get(n, c->key), sizeof(user));
             }
             LOG_I("soap: %s ('%s')", op, user);
-            soap_body(n, &b, op, user, body, blen);
+            soap_body(n, &b, op, user, by_session, body, blen);
         }
         sb_fmt(&b, "</ns1:%sResponse></soapenv:Body></soapenv:Envelope>", op);
         http_answer(n, c, b.oom ? NULL : b.d, "text/xml; charset=utf-8", sid[0] ? sid : NULL);

@@ -85,7 +85,8 @@ typedef struct
     gc_u32 series_seq; /* its sequence number (acknowledged for the rest) */
     gc_u32 series_t;
     gc_u32 t_last;
-    int closed; /* its chat connection closed at t_closed, nothing heard since */
+    gc_u32 t_new; /* created (or its login refused): dropped soon unless logged in */
+    int closed;   /* its chat connection closed at t_closed, nothing heard since */
     gc_u32 t_closed;
     gc_u32 closed_ms; /* the silence after which it is dropped */
     outmsg *outq[OUTQ];
@@ -606,7 +607,14 @@ static void h_login(gcs_snap *s, sess *c, const gc_u8 *h, const gc_u8 *p, size_t
         LOG_W("login '%s' refused (no Arena login with this name on this N-Gage)", user);
         put32(f, 1);
         put32(f + 4, 1);
+        if (c->logged_in) {
+            /* a refused login ends the earlier one, too: no half session */
+            room_leave(s, c);
+            c->logged_in = 0;
+            c->name[0] = 0;
+        }
         c->uid = 0;
+        c->t_new = s->now;
         send_msg(s, c, 0, h[2], GCSS_OP_FAIL, f, 8);
         return;
     } else {
@@ -1652,6 +1660,7 @@ void gcs_snap_input(gcs_snap *s, void *key, const gc_u8 addr[4], gc_u16 port, gc
         c->key = key;
         c->cport = peer_port;
         c->tx_unrel = 1;
+        c->t_new = now;
     }
     memcpy(c->saddr, addr, 4);
     c->sport = port;
@@ -1747,6 +1756,12 @@ void gcs_snap_poll(gcs_snap *s, gc_u32 now)
         }
         if ((gc_u32)(now - c->t_last) >= GCSS_IDLE_MS) {
             sess_free(s, c, "silent");
+            continue;
+        }
+        /* a slot is only kept for a login: datagrams that never log in
+         * (or whose login was refused) must not hold the table */
+        if (!c->logged_in && (gc_u32)(now - c->t_new) >= GCSS_LOGIN_MS) {
+            sess_free(s, c, "no login");
             continue;
         }
         if (c->closed && (gc_u32)(now - c->t_closed) >= c->closed_ms) {

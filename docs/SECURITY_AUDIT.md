@@ -178,3 +178,117 @@ semantics; the bridge and DLL test suites pass unchanged.
   cleartext; remote access must go through a trusted VPN or tunnel.
 - Trusted peers inside a session. A malicious host can still cause slow
   clients to be dropped by flooding them, which is inherent to relaying.
+
+# Second audit (December 2026): new game services and save sync
+
+Scope: everything added to `server/` since the first audit, with the focus on
+the PhantomKingdom save sync (`gcs_sync.c`) and every path that can change
+the credentials it trusts: Rifts and Pathway to Glory, SSX Out of Bounds,
+SNAP, Pocket Kingdom, SegaChat roster and scores, the direct (GPRS)
+listeners, generated pages, the Habbo Console and the shared account store.
+
+Save sync itself held up well. Its HTTP parser, Basic decoding,
+preconditions, storage names and atomic writes had no exploitable defect.
+Its real exposure is indirect: an archive belongs to whoever holds the Arena
+account's password. So every route to a foreign account, over any game
+protocol, is also a route to that player's save, and those routes ranked
+highest here.
+
+Fixes come with regression tests, and the full host suite passes under
+ASan/UBSan. On the original code the Rifts test reports an ASan
+heap-buffer-overflow (a 384-byte write out of bounds).
+
+## Fixed
+
+| # | Severity | Finding | Precondition |
+|---|---|---|---|
+| 12 | Critical | Heap overflow in Rifts chunk reassembly: later chunks were checked against their own `total`, not the buffer size set by the first chunk, and `offset + len` could wrap | Any SNAP user in a Rifts lobby |
+| 13 | High | Account takeover from the same public address. A SOAP call without a cookie runs as the latest login from that bridge or IP (carrier NAT), and `changePassword` did not need the old password. It now needs the old password or the login's session cookie | Shares the victim's address |
+| 14 | High | Unlimited online guessing of passwords (XMPP, SOAP, SSX logon and change) and of SSX security answers. A right answer resets the password and returns it | Network access only |
+| 15 | High | SNAP session table (64) filled by datagrams that never log in, or whose login was refused, for 30 minutes | Network access (direct mode) |
+| 16 | Medium | Account names starting with `#` were read back as comments. After a restart the name, and with it the name's save archive, could be registered by anyone | Any new account |
+| 17 | Medium | Roster file record injection: an offline message longer than the load buffer once escaped was split, and its rest was read as forged friendship or message records | Any SegaChat account |
+| 18 | Medium | One player could hold all 32 Rifts action slots | Any Rifts player |
+| 19 | Medium | Save sync: no server-side throttling or logging of failed logins, so guessing relied on the proxy alone | Reaches the sync listener |
+| 20 | Low | Community session ids were derived from time, `clock()` and a pointer, not from the CSPRNG | None |
+| 21 | Low | Stored XML attribute injection: a client-reported game class was written unescaped into `gameId` of generated list pages | Any SegaChat account |
+| 22 | Low | Save sync temporary files of an interrupted upload were never removed | Process crash |
+
+### Changes
+
+- **`gcs_rifts.c`:**
+  - Every chunk must match the stream size and type of the first chunk.
+  - The range check is done in `size_t` without overflow, and each chunk must have its exact length.
+  - At most 4 actions can be in progress per player.
+- **`gcs_accounts.c`:**
+  - A per-account guessing throttle: after 20 failures in 15 minutes, further attempts are refused without being checked. Every protocol shares it, and it is kept in memory only.
+  - `gcs_accounts_guess_allowed`/`_failed` apply the same throttle to the SSX security answer.
+  - Names may not start with `#`.
+- **`gcs_native.c`:**
+  - `changePassword` checks the old password when one is sent. Without one, it requires the login's session cookie, not the shared address fallback.
+  - Session ids mix in 128 bits from the CSPRNG.
+- **`gcs_snap.c`:**
+  - A session that is not logged in is dropped after 15 s.
+  - A refused re-login also ends the earlier login, so no half session with uid 0 is left behind.
+- **`gcs_roster.c`:** the load buffer fits the worst escaped record, and longer lines are skipped whole.
+- **`gcs_pages.c`:** `gameId` is escaped.
+- **`gcs_sync.c`:**
+  - Failed logins are throttled. After 10 failures for one account name in 15 minutes, or 60 over all names in a minute, the server answers `429 Too Many Requests` with `Retry-After: 60` without checking the password.
+  - Failed logins and stored revisions are logged. Names are sanitised, and passwords are never logged.
+  - Stale `.sync-*` temporary files are removed at startup, under the exclusive lock.
+
+### Regression tests
+
+- `tests/server/test_rifts.c`: `test_sec_chunks`.
+- `tests/server/test_accounts.c`: `test_sec_names_and_guessing`.
+- `tests/server/test_direct.c`: `changePassword` from a shared carrier address.
+- `server/tests/test_sync.py`:
+  - 429 with `Retry-After`, and other accounts unaffected.
+  - Throttling reset by a restart.
+  - Removal of a stale temporary file.
+
+## Open findings (not fixed in this pass)
+
+These need game-protocol knowledge, or behaviour changes that should first be
+confirmed on hardware.
+
+**High**
+
+- **Rifts authorization.** Handlers act on any battle id and take the acting user from the stream, never from the SNAP login (`q->user` is unused). Any Rifts player can end, overwrite or drop other players' battles, add turns, and replace friend lists.
+  - Fix: use the login name and require battle membership.
+- **SSX upload limits.** Uploads have no size or count limit beyond 256 KB per file and 1024 free accounts, which adds up to GiBs of RAM and disk. `save()` also rewrites everything synchronously.
+  - Fix: cap career and shadow sizes to the real formats, add global quotas, and rate-limit MT_CREATE.
+- **XMPP account creation.** XMPP creates accounts on first login without limit, so 1024 names lock every game out of registration.
+  - Fix: rate-limit creation per address, and consider expiring accounts that are never used.
+
+**Medium**
+
+- **SSX unauthenticated UDP:**
+  - Plaintext messages are accepted in an encrypted, logged-in session (spoofed uploads and logouts).
+  - Each datagram can cost two unauthenticated RSA private-key operations (CPU).
+  - Reflection and amplification of up to about 10,000× (MT_DISC_FILE, MT_DL_OBJECT).
+  - Spoofed sources evict logged-in sessions and direct clients by LRU.
+- **Pocket Kingdom identity.** Names are truncated to 15 characters, so `LongPlayerName0` owns the mail, auctions and bids of `LongPlayerName01`.
+- **SNAP rooms and lobbies:**
+  - Any room member can set STAT/MAXI of the permanent rooms.
+  - Lobbies (16) are created for any name and never freed.
+- **Shared stores.** One account can fill the store limits for everyone: offline messages, friend requests, scores and lobbies. Every change rewrites the whole file.
+- **Address-based identity.** The address fallback is still used for read-only and profile operations, so neighbours behind the same address can view or edit each other's profile and Habbo messages. Only the password change is closed.
+  - Fix: require the session cookie for all private operations once the client's cookie handling is confirmed.
+- **Direct TCP slots.** There are 128 slots with a 30-minute idle timeout, and connections stay half-closed after an answer.
+
+**Low**
+
+- PtG non-hosts can relay host-only message types.
+- Signed overflow in score and tournament sums.
+- Windows device names (`/CON`) in `www_root` paths.
+- Account enumeration through the ranking search.
+- The IMEI binding is optional and self-reported.
+- XMPP accepts the stored SHA-1 as the password, so reading the account file gives access to every account.
+
+**Save sync, by design**
+
+- The single-threaded server runs `fsync` for each upload inside its event loop.
+- The throttle lets anyone lock a named account out temporarily (429). This is a deliberate trade against password guessing.
+- Archives are not encrypted at rest.
+- Passwords are stored as unsalted SHA-1 shared with Arena.

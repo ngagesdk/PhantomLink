@@ -209,6 +209,8 @@ static char *field(char **p)
 
 static int add_message(gcs_roster *r, const char *to, const char *from, long t, const char *stanza);
 
+#define LINE_CAP (GCSR_MAX_STANZA * 5 + 400)
+
 static void load(gcs_roster *r)
 {
     FILE *f;
@@ -221,14 +223,24 @@ static void load(gcs_roster *r)
     if (!f) {
         return;
     }
-    line = (char *)malloc(GCSR_MAX_STANZA * 2 + 200);
+    /* save() writes a newline in a stanza as 5 bytes: room for the worst case */
+    line = (char *)malloc(LINE_CAP);
     if (!line) {
         fclose(f);
         return;
     }
-    while (fgets(line, GCSR_MAX_STANZA * 2 + 200, f)) {
+    while (fgets(line, LINE_CAP, f)) {
         char *p = line + 2, *a, *b, *c;
         size_t l = strlen(line);
+        if (l && line[l - 1] != '\n' && !feof(f)) {
+            /* longer than any record save() writes: never let its rest be
+             * read as records of its own */
+            int ch;
+            rlog(r, 1, "roster: overlong line in %s skipped", r->file);
+            while ((ch = fgetc(f)) != EOF && ch != '\n') {
+            }
+            continue;
+        }
         while (l && (line[l - 1] == '\n' || line[l - 1] == '\r')) {
             line[--l] = 0;
         }

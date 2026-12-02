@@ -104,6 +104,13 @@ the decoded `username:password` is at most 1026 bytes, with no NUL bytes.
 Passwords must be nonempty. The existing account must already have a password.
 An unknown account, wrong password, or missing/invalid Basic header returns
 `401 Unauthorized` with `WWW-Authenticate: Basic realm="PhantomKingdom"`.
+After 10 failed logins for one account name within 15 minutes, or 60 failed
+logins over all names within a minute, further attempts get `429 Too Many
+Requests` with `Retry-After: 60` without the password being checked, even
+when it is right. The account store separately refuses an account after 20
+wrong passwords within 15 minutes on any protocol. Both limits are kept in
+memory only. Failed logins (with the sanitised name, never the password) and
+stored revisions are logged.
 Authentication checks never create an account, change the password, or check or
 bind an IMEI. Credentials are checked against the live store again when an
 upload finishes.

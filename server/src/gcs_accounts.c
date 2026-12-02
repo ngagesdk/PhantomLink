@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #define F_PWSHA1 "pwsha1"
 #define F_IMEI   "imei"
@@ -28,7 +29,15 @@ typedef struct
     char name[GCSA_MAX_NAME + 1];
     int n;
     field f[GCSA_MAX_FIELDS];
+    unsigned fails; /* wrong passwords/answers since fail_since (not saved) */
+    time_t fail_since;
 } account;
+
+/* Online guessing over any protocol: after this many wrong passwords (or
+ * security answers) within the window, further attempts are refused
+ * without being checked until the window has passed. */
+#define FAIL_LIMIT  20
+#define FAIL_WINDOW (15 * 60)
 
 struct gcs_accounts
 {
@@ -201,7 +210,33 @@ static int valid_name(const char *s)
             return 0;
         }
     }
-    return 1;
+    /* the account file treats a line starting with '#' as a comment: such
+     * an account would vanish on reload and its name (and with it the
+     * name's data, save sync archive included) be free to register */
+    return s[0] != '#';
+}
+
+static int throttled(gcs_accounts *a, account *ac)
+{
+    time_t now = time(NULL);
+    if (ac->fails && (now < ac->fail_since || now - ac->fail_since >= FAIL_WINDOW)) {
+        ac->fails = 0;
+    }
+    if (ac->fails >= FAIL_LIMIT) {
+        alog(a, 1, "accounts: '%s': too many failed attempts, refused", ac->name);
+        return 1;
+    }
+    return 0;
+}
+
+static void failed(account *ac)
+{
+    if (!ac->fails) {
+        ac->fail_since = time(NULL);
+    }
+    if (ac->fails < FAIL_LIMIT) {
+        ac->fails++;
+    }
 }
 
 static account *find(gcs_accounts *a, const char *user)
@@ -486,6 +521,9 @@ static int login_hash(gcs_accounts *a, const char *user, const char *h, const ch
     if (!h) {
         return GCSA_NO_PASSWORD;
     }
+    if (throttled(a, ac)) {
+        return GCSA_BAD_PASSWORD;
+    }
     if (!fget(ac, F_PWSHA1)[0]) {
         /* account without credentials (profile data from an older
          * version): this login sets them */
@@ -493,6 +531,7 @@ static int login_hash(gcs_accounts *a, const char *user, const char *h, const ch
         dirty = 1;
     } else if (!ieq(fget(ac, F_PWSHA1), h)) {
         alog(a, 1, "accounts: '%s': wrong password", ac->name);
+        failed(ac);
         return GCSA_BAD_PASSWORD;
     }
     bound = fget(ac, F_IMEI);
@@ -549,11 +588,29 @@ int gcs_accounts_check(gcs_accounts *a, const char *user, const char *password)
     if (!ac) {
         return GCSA_UNKNOWN_USER;
     }
-    if (!password || !password[0]) {
+    if (!password || !password[0] || throttled(a, ac)) {
         return GCSA_BAD_PASSWORD;
     }
     gcs_sha1_hex(password, strlen(password), h);
-    return ieq(fget(ac, F_PWSHA1), h) ? GCSA_OK : GCSA_BAD_PASSWORD;
+    if (!ieq(fget(ac, F_PWSHA1), h)) {
+        failed(ac);
+        return GCSA_BAD_PASSWORD;
+    }
+    return GCSA_OK;
+}
+
+int gcs_accounts_guess_allowed(gcs_accounts *a, const char *user)
+{
+    account *ac = user ? find(a, user) : NULL;
+    return ac && !throttled(a, ac);
+}
+
+void gcs_accounts_guess_failed(gcs_accounts *a, const char *user)
+{
+    account *ac = user ? find(a, user) : NULL;
+    if (ac) {
+        failed(ac);
+    }
 }
 
 int gcs_accounts_exists(gcs_accounts *a, const char *user, char canon[GCSA_MAX_NAME + 1])
