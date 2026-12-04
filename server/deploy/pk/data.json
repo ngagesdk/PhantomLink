@@ -21,7 +21,7 @@
   "players": [
     {
       "id": "captain-example", "name": "Captain Example", "topUnit": "Example Knight",
-      "loot": 8400, "victoryPoints": 1250, "skillRating": 1500, "labLevel": 8,
+      "loot": 8400, "victoryPoints": 1250, "labLevel": 10,
       "topItems": ["Example Sword", "Example Shield", "Example Crown", "Example Ring", "Example Boots"],
       "recentAuctions": [
         { "item": "Example Helm", "date": "2026-11-30T12:00:00Z", "result": "Sold", "loot": 450 },
@@ -34,13 +34,13 @@
     },
     {
       "id": "navigator-example", "name": "Navigator Example", "topUnit": "Example Mage",
-      "loot": 5200, "victoryPoints": 980, "skillRating": 1320, "labLevel": 6,
+      "loot": 5200, "victoryPoints": 980, "labLevel": 10,
       "topItems": ["Example Wand", "Example Robe"], "recentAuctions": [],
       "throneRoom": "A fictional observatory.", "vault": "Two example treasures.", "quote": "Chart a new course."
     },
     {
       "id": "sailor-example", "name": "Sailor Example", "topUnit": "Example Archer",
-      "loot": 12000, "victoryPoints": 600, "skillRating": 1100, "labLevel": 4,
+      "loot": 12000, "victoryPoints": 600, "labLevel": 10,
       "topItems": null, "recentAuctions": null,
       "throneRoom": null, "vault": null, "quote": null
     }

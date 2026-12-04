@@ -27,7 +27,7 @@ function validateData(data) {
   for (const player of data.players) {
     requireValue(player && typeof player.id === 'string' && player.id.length > 0 && typeof player.name === 'string' && player.name.length > 0 && !players.has(player.id), 'Invalid or duplicate player ID or name.');
     requireValue(nullableText(player.topUnit) && nullableText(player.throneRoom) && nullableText(player.vault) && nullableText(player.quote) && (player.location === undefined || nullableText(player.location)), `Invalid text fields for ${player.id}.`);
-    requireValue(nullableNumber(player.loot) && nullableNumber(player.victoryPoints) && nullableNumber(player.skillRating) && nullableNumber(player.labLevel), `Invalid statistics for ${player.id}.`);
+    requireValue(nullableNumber(player.loot) && nullableNumber(player.victoryPoints) && nullableNumber(player.labLevel), `Invalid statistics for ${player.id}.`);
     requireValue(['pvpUnitsOwned', 'pvpWins', 'pvpLosses'].every(key => player[key] === undefined || nullableNumber(player[key])), `Invalid optional statistics for ${player.id}.`);
     requireValue(player.topItems === null || (Array.isArray(player.topItems) && player.topItems.length <= 5 && player.topItems.every(text)), `Invalid top items for ${player.id}.`);
     requireValue(player.recentAuctions === null || (Array.isArray(player.recentAuctions) && player.recentAuctions.length <= 5 && player.recentAuctions.every(a => a && text(a.item) && utcDate(a.date) && text(a.result) && nullableNumber(a.loot))), `Invalid recent auctions for ${player.id}.`);
@@ -140,7 +140,7 @@ function renderProfile(content, data, player) {
     const rank = board.entries === null ? '-' : entry ? `#${entry.rank}${entry.value === undefined ? '' : ` (${display(entry.value)} ${unit})`}` : 'Unranked';
     definition(details, `${title} (${board.period})`, rank);
   }
-  for (const [label, key] of [['Skill Rating', 'skillRating'], ['Top Unit', 'topUnit'], ['Victory Points (VP)', 'victoryPoints'], ['Lab Level', 'labLevel'], ['Loot', 'loot'], ['Location', 'location'], ['PvP Units Owned', 'pvpUnitsOwned'], ['PvP Wins', 'pvpWins'], ['PvP Losses', 'pvpLosses']]) {
+  for (const [label, key] of [['Top Unit', 'topUnit'], ['Victory Points (VP)', 'victoryPoints'], ['Lab Level', 'labLevel'], ['Loot', 'loot'], ['Location', 'location'], ['PvP Units Owned', 'pvpUnitsOwned'], ['PvP Wins', 'pvpWins'], ['PvP Losses', 'pvpLosses']]) {
     definition(details, label, display(player[key]));
   }
   panel.append(details);

@@ -333,7 +333,7 @@ static void test_direct(void)
             CHECK(body && socks[0].len - (size_t)(body + 4 - r) == len && !memcmp(body + 4, generated, len));
         }
         CHECK(strstr(r, "\"id\":\"a\\\"b\"") && strstr(r, "\"name\":\"A\\\"B\""));
-        CHECK(strstr(r, "\"loot\":340") && strstr(r, "\"victoryPoints\":12"));
+        CHECK(strstr(r, "\"loot\":340") && strstr(r, "\"victoryPoints\":12,\"labLevel\":1,"));
         CHECK(strstr(r, "\"recentAuctions\":null") && strstr(r, "ties by peak loot"));
         CHECK(strstr(r, "\"pvpUnitsOwned\":null,\"pvpWins\":null,\"pvpLosses\":null"));
         CHECK(strstr(r, "\"playerId\":\"a\\\"b\",\"rank\":1,"));

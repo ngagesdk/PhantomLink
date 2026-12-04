@@ -45,7 +45,7 @@ collection time, item bytes, outcome and the amount received, paid or refunded;
 older and uncollected results may be missing, and undecoded item bytes are
 shown as codes. No records means unavailable, not proof of no auctions. The
 original leaderboard rules and much of the summary's unit/profile format are
-not established. Top unit, skill rating, lab level, items, throne room and vault
+not established. Top unit, items, throne room and vault
 remain unavailable. The quote comes from the matching Arena account profile,
 not the game summary; missing or empty quotes are unavailable. This does not
 recreate the original site's complete data collection or functionality.
@@ -110,8 +110,8 @@ omitted player is unranked. The site sorts by supplied rank and does not infer
 a ranking formula or break ties.
 Boards must include all ranks intended to appear on profiles.
 
-A player has a stable `id`, `name`, `topUnit`, `loot`, `victoryPoints`,
-`skillRating`, `labLevel`, `topItems`, `recentAuctions`, `throneRoom`, `vault`
+A player has a stable `id`, `name`, `topUnit`, `loot`, `victoryPoints`, `labLevel` (the in-game kingdom level, counted from VP thresholds 10, 40, 70, 110, 150, 200, 250, 300, 350, 400),
+`topItems`, `recentAuctions`, `throneRoom`, `vault`
 and `quote`. The optional `pvpUnitsOwned`, `pvpWins` and `pvpLosses` fields
 are null when unknown. Unknown values are null. `topItems` is null or an ordered array
 of up to five names; `recentAuctions` is null or an array of up to five objects

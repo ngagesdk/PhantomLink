@@ -241,6 +241,7 @@ def main():
         entry, snapshot = player(149460)
         assert all(x["name"] != "Ghost" for x in snapshot["players"])
         assert (entry["victoryPoints"], entry["loot"], entry["topUnit"], entry["location"]) == (200, 149460, "Gamma", "Area 2")
+        assert entry["labLevel"] == 6
         assert entry["topItems"] == ["Charm", "Plate", "Axe", "Sword"]
         assert snapshot["leaderboards"]["allTimeOwners"]["entries"][0]["rank"] == 1
         new_save = save_archive(205, 152950, 1, 3, zipfile.ZIP_DEFLATED)

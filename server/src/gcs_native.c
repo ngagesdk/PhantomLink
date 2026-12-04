@@ -1213,7 +1213,21 @@ static int pk_json(gcs_native *n, sbuf *b)
         } else {
             sb_str(b, "null");
         }
-        sb_str(b, ",\"pvpUnitsOwned\":null,\"pvpWins\":null,\"pvpLosses\":null,\"skillRating\":null,\"labLevel\":null,\"topItems\":");
+        sb_str(b, ",\"labLevel\":");
+        if (p.has_stats) {
+            /* the game's kingdom level (shown top left, gates Lab upgrades): VP thresholds reached */
+            static const unsigned long thresholds[] = { 10, 40, 70, 110, 150, 200, 250, 300, 350, 400 };
+            int level = 0, t;
+            for (t = 0; t < 10; t++) {
+                if (thresholds[t] <= (unsigned long)p.vp) {
+                    level++;
+                }
+            }
+            sb_fmt(b, "%d", level);
+        } else {
+            sb_str(b, "null");
+        }
+        sb_str(b, ",\"pvpUnitsOwned\":null,\"pvpWins\":null,\"pvpLosses\":null,\"topItems\":");
         if (p.ntop_items > 0) {
             int t;
             sb_str(b, "[");

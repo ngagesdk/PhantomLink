@@ -55,8 +55,8 @@ test('profile displays all statistics, rankings, five items and five auctions', 
   const content = new Node('div');
   renderProfile(content, data, validateData(data).get('captain-example'));
   const output = text(content);
-  for (const part of ['#1', '#2', '1,500', '1,250', '8,400', 'Lab Level', 'Example Knight']) assert.ok(output.includes(part), part);
-  for (const part of ['My Throne Room', 'My Vault', 'My Quote']) assert.ok(!output.includes(part), part);
+  for (const part of ['#1', '#2', '8,400', '1,250', 'Lab Level', 'Example Knight']) assert.ok(output.includes(part), part);
+  for (const part of ['My Throne Room', 'My Vault', 'My Quote', 'Skill Rating']) assert.ok(!output.includes(part), part);
   assert.equal(nodes(content, 'li').length, 10);
   assert.ok(output.indexOf('Example Helm') < output.indexOf('Example Axe'));
   assert.match(output, /Example Helm - Sold - Loot: 450/);
