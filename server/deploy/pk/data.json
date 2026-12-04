@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "description": "Fictional example data; not collected from a game server.",
+  "updatedAt": "2026-12-01T12:00:00Z",
+  "leaderboards": {
+    "allTimeOwners": { "period": "All time", "entries": [
+      { "playerId": "captain-example", "rank": 1 },
+      { "playerId": "navigator-example", "rank": 2 },
+      { "playerId": "sailor-example", "rank": 3 }
+    ] },
+    "monthlyOwners": { "period": "2026-12", "entries": [
+      { "playerId": "navigator-example", "rank": 1 },
+      { "playerId": "captain-example", "rank": 2 }
+    ] },
+    "allTimeLooters": { "period": "All time", "entries": [
+      { "playerId": "sailor-example", "rank": 1 },
+      { "playerId": "captain-example", "rank": 2 },
+      { "playerId": "navigator-example", "rank": 3 }
+    ] }
+  },
+  "players": [
+    {
+      "id": "captain-example", "name": "Captain Example", "topUnit": "Example Knight",
+      "loot": 8400, "victoryPoints": 1250, "skillRating": 1500, "labLevel": 8,
+      "topItems": ["Example Sword", "Example Shield", "Example Crown", "Example Ring", "Example Boots"],
+      "recentAuctions": [
+        { "item": "Example Helm", "date": "2026-11-30T12:00:00Z", "result": "Sold", "loot": 450 },
+        { "item": "Example Staff", "date": "2026-11-29T12:00:00Z", "result": "Won", "loot": 300 },
+        { "item": "Example Amulet", "date": "2026-11-28T12:00:00Z", "result": "Sold", "loot": 275 },
+        { "item": "Example Cloak", "date": "2026-11-27T12:00:00Z", "result": "Won", "loot": 220 },
+        { "item": "Example Axe", "date": "2026-11-26T12:00:00Z", "result": "Sold", "loot": 150 }
+      ],
+      "throneRoom": "A fictional throne room.", "vault": "A fictional vault.", "quote": "Adventure awaits."
+    },
+    {
+      "id": "navigator-example", "name": "Navigator Example", "topUnit": "Example Mage",
+      "loot": 5200, "victoryPoints": 980, "skillRating": 1320, "labLevel": 6,
+      "topItems": ["Example Wand", "Example Robe"], "recentAuctions": [],
+      "throneRoom": "A fictional observatory.", "vault": "Two example treasures.", "quote": "Chart a new course."
+    },
+    {
+      "id": "sailor-example", "name": "Sailor Example", "topUnit": "Example Archer",
+      "loot": 12000, "victoryPoints": 600, "skillRating": 1100, "labLevel": 4,
+      "topItems": null, "recentAuctions": null,
+      "throneRoom": null, "vault": null, "quote": null
+    }
+  ]
+}

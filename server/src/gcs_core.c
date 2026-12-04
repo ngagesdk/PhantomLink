@@ -1334,6 +1334,7 @@ gcs_core *gcs_core_create(const gcs_config *cfg, const gcs_io *io, void *io_ctx,
     c->cfg.scores_data[sizeof(c->cfg.scores_data) - 1] = '\0';
     c->cfg.pk_data[sizeof(c->cfg.pk_data) - 1] = '\0';
     c->cfg.www_root[sizeof(c->cfg.www_root) - 1] = '\0';
+    c->cfg.pk_web_root[sizeof(c->cfg.pk_web_root) - 1] = '\0';
     c->cfg.roster_data[sizeof(c->cfg.roster_data) - 1] = '\0';
     c->cfg.tournaments[sizeof(c->cfg.tournaments) - 1] = '\0';
     c->cfg.tournament_data[sizeof(c->cfg.tournament_data) - 1] = '\0';
@@ -1351,6 +1352,7 @@ gcs_core *gcs_core_create(const gcs_config *cfg, const gcs_io *io, void *io_ctx,
             return NULL;
         }
         gcs_native_set_www_root(c->native, c->cfg.www_root);
+        gcs_native_set_pk_web_root(c->native, c->cfg.pk_web_root);
         gcs_native_set_random(c->native, native_rand, c);
         if (gcs_native_set_roster_file(c->native, c->cfg.roster_data) != 0 ||
             gcs_native_set_tournament_files(c->native, c->cfg.tournaments, c->cfg.tournament_data) != 0 ||

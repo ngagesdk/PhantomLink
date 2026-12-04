@@ -1,0 +1,37 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #110d0b; color: #f5eee4; }
+* { box-sizing: border-box; }
+body { margin: 0; line-height: 1.5; background: radial-gradient(ellipse at top, #302016 0, #110d0b 42rem); }
+.wrap { max-width: 76rem; margin: auto; padding: 1rem; }
+header { background: #090807; border-bottom: 4px solid #a72514; box-shadow: 0 3px 0 #e9aa31; }
+.header-content { display: flex; flex-direction: column; align-items: center; gap: .75rem; padding-top: 1.25rem; padding-bottom: 1.25rem; text-align: center; }
+.brand { display: block; width: min(20rem, 100%); line-height: 0; }
+.brand img { display: block; width: 100%; height: auto; }
+h1, h2, h3 { line-height: 1.2; }
+h1 { margin: .2rem 0; font-size: clamp(1.7rem, 3vw, 2.5rem); color: #fff3cc; }
+h2 { margin: 0; padding: .7rem 1rem; background: linear-gradient(90deg, #961f12, #58140d); border-bottom: 2px solid #d48224; color: #fff4d6; font-size: 1.25rem; }
+.eyebrow { color: #f3c45f; margin: 0; font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; }
+.tagline { margin: .3rem 0 0; color: #d7c6ad; }
+nav a { display: inline-block; padding: .55rem .9rem; border: 1px solid #b65324; border-radius: .2rem; background: #35160f; font-weight: 700; text-decoration: none; }
+nav a:hover { background: #702313; }
+a { color: #ffd779; }
+a:hover { color: #fff0ba; }
+a:focus-visible { outline: 3px solid #ffe08a; outline-offset: 3px; }
+.notice { border-left: 4px solid #efb638; padding: .75rem 1rem; background: #322515; color: #f9e8c1; }
+section { background: #211a16; border: 1px solid #6c3b25; margin: 1.25rem 0; box-shadow: 0 4px 14px #0006; }
+section > :not(h2) { margin-left: 1rem; margin-right: 1rem; }
+section > p { overflow-wrap: anywhere; }
+.table-wrap { overflow-x: auto; margin-bottom: 1rem; }
+table { border-collapse: collapse; width: 100%; text-align: left; }
+th, td { padding: .7rem; border-bottom: 1px solid #554032; }
+th { color: #f6cc73; background: #30221a; }
+tbody tr:hover { background: #30231c; }
+dl { display: grid; grid-template-columns: minmax(9rem, 16rem) 1fr; gap: .6rem 1rem; }
+dt { font-weight: bold; color: #f2c56b; }
+dd { margin: 0; overflow-wrap: anywhere; }
+li { margin-bottom: .35rem; }
+footer { border-top: 1px solid #603222; color: #cbb8a4; }
+@media (max-width: 40rem) {
+  .brand { width: min(15rem, 100%); }
+  dl { display: block; }
+  dd { margin: 0 0 .75rem; }
+}

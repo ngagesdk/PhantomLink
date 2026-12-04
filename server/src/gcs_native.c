@@ -25,6 +25,7 @@
 #include "gcs_wwp.h"
 
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -154,6 +155,7 @@ struct gcs_native
     gc_u32 push_ctr;                /* ids of roster pushes */
     gc_u32 xmpp_ctr;                /* SegaChat logins */
     char www[256];                  /* device pages folder, "" none */
+    char pk_web[256];               /* website assets, "" disabled */
     gc_u32 now;
     gcs_native_stats st;
 };
@@ -702,6 +704,9 @@ static void http_answer_n(gcs_native *n, conn *c, const char *body, size_t blen,
         sb_str(&r, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     } else {
         sb_fmt(&r, "HTTP/1.1 200 OK\r\nContent-Type: %s\r\n", ctype);
+        if (!strncmp(ctype, "application/json", 16)) {
+            sb_str(&r, "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n");
+        }
         if (cookie) {
             sb_fmt(&r, "Set-Cookie: JSESSIONID=%s; Path=/n-gage\r\n", cookie);
         }
@@ -913,13 +918,13 @@ static const char *www_type(const char *path)
 }
 
 /* reads dir[/sub]path; malloc'ed, NULL when missing or too large */
-static char *www_read(gcs_native *n, const char *sub, const char *path, size_t *len)
+static char *www_read(gcs_native *n, const char *dir, const char *sub, const char *path, size_t *len)
 {
     char fn[1024];
     FILE *f;
     char *d;
     size_t got;
-    if (snprintf(fn, sizeof(fn), "%s%s%s%s", n->www, sub[0] ? "/" : "", sub, path) >= (int)sizeof(fn)) {
+    if (snprintf(fn, sizeof(fn), "%s%s%s%s", dir, sub[0] ? "/" : "", sub, path) >= (int)sizeof(fn)) {
         return NULL;
     }
     f = fopen(fn, "rb");
@@ -956,10 +961,10 @@ static int www_answer(gcs_native *n, conn *c, const char *path, const char *user
     gc = gcs_snap_game_class_of(n->snap, user);
     if (gc) {
         snprintf(sub, sizeof(sub), "%u", (unsigned)gc);
-        d = www_read(n, sub, path, &len);
+        d = www_read(n, n->www, sub, path, &len);
     }
     if (!d) {
-        d = www_read(n, "", path, &len);
+        d = www_read(n, n->www, "", path, &len);
     }
     if (!d) {
         LOG_D("http: no file %s%s in %s, placeholder sent", gc ? "(game class folder or) " : "", path, n->www);
@@ -987,6 +992,283 @@ void gcs_native_set_www_root(gcs_native *n, const char *dir)
             LOG_I("http: device pages from %s", n->www);
         }
     }
+}
+
+void gcs_native_set_pk_web_root(gcs_native *n, const char *dir)
+{
+    struct stat st;
+    copy_str(n->pk_web, dir ? dir : "", sizeof(n->pk_web));
+    if (n->pk_web[0] && (stat(n->pk_web, &st) != 0 || !S_ISDIR(st.st_mode))) {
+        LOG_W("http: Pocket Kingdom website directory %s is not readable", n->pk_web);
+    }
+}
+
+static void pk_json_string(sbuf *b, const char *s, int lower_ascii)
+{
+    const unsigned char *p = (const unsigned char *)s;
+    sb_str(b, "\"");
+    while (*p) {
+        unsigned c = *p++;
+        if (lower_ascii && c >= 'A' && c <= 'Z') {
+            c += 'a' - 'A';
+        }
+        if (c == '"' || c == '\\') {
+            sb_fmt(b, "\\%c", c);
+        } else if (c < 0x20 || c >= 0x7f) {
+            sb_fmt(b, "\\u%04x", c);
+        } else {
+            char ch = (char)c;
+            sb_add(b, &ch, 1);
+        }
+    }
+    sb_str(b, "\"");
+}
+
+static void pk_json_quote(sbuf *b, const char *s)
+{
+    const unsigned char *p = (const unsigned char *)s;
+    size_t left = strlen(s);
+    sb_str(b, "\"");
+    while (left) {
+        unsigned c = *p;
+        size_t n = 0;
+        if (c >= 0xc2 && c <= 0xdf && left >= 2 && p[1] >= 0x80 && p[1] <= 0xbf) {
+            n = 2;
+        } else if (c >= 0xe0 && c <= 0xef && left >= 3 && p[1] >= 0x80 && p[1] <= 0xbf &&
+                   p[2] >= 0x80 && p[2] <= 0xbf && !(c == 0xe0 && p[1] < 0xa0) &&
+                   !(c == 0xed && p[1] >= 0xa0)) {
+            n = 3;
+        } else if (c >= 0xf0 && c <= 0xf4 && left >= 4 && p[1] >= 0x80 && p[1] <= 0xbf &&
+                   p[2] >= 0x80 && p[2] <= 0xbf && p[3] >= 0x80 && p[3] <= 0xbf &&
+                   !(c == 0xf0 && p[1] < 0x90) && !(c == 0xf4 && p[1] >= 0x90)) {
+            n = 4;
+        }
+        if (n) {
+            sb_add(b, (const char *)p, n);
+        } else {
+            n = 1;
+            if (c == '\"' || c == '\\') {
+                sb_fmt(b, "\\%c", c);
+            } else if (c < 0x20 || c >= 0x7f) {
+                sb_fmt(b, "\\u%04x", c);
+            } else {
+                sb_add(b, (const char *)p, 1);
+            }
+        }
+        p += n;
+        left -= n;
+    }
+    sb_str(b, "\"");
+}
+
+static int pk_timestamp(long seconds, char *out, size_t cap)
+{
+    time_t t = (time_t)seconds;
+    struct tm *tm = gmtime(&t);
+    return tm && strftime(out, cap, "%Y-%m-%dT%H:%M:%SZ", tm) != 0;
+}
+
+typedef struct
+{
+    const char *name;
+    gc_u32 vp, loot;
+    uint64_t score;
+} pk_rank_entry;
+
+static int pk_rank_compare(const void *a, const void *b)
+{
+    const pk_rank_entry *x = (const pk_rank_entry *)a, *y = (const pk_rank_entry *)b;
+    if (x->score != y->score) {
+        return x->score > y->score ? -1 : 1;
+    }
+    return strcmp(x->name, y->name);
+}
+
+static int pk_rank_board(gcs_native *n, sbuf *b, int board, int month)
+{
+    int i, used = 0, rank = 0, count = gcs_pk_profile_count(n->pk);
+    pk_rank_entry *entries = count ? (pk_rank_entry *)malloc((size_t)count * sizeof(*entries)) : NULL;
+    if (count && !entries) {
+        return -1;
+    }
+    for (i = 0; i < count; i++) {
+        gcs_pk_profile p;
+        if (gcs_pk_profile_get(n->pk, i, &p) != 0) {
+            free(entries);
+            return -1;
+        }
+        if (!p.has_summary || (board == 1 && (p.ranking_month != month || !p.has_monthly_loot))) {
+            continue;
+        }
+        entries[used].name = p.name;
+        entries[used].vp = board == 1 ? p.monthly_vp : p.peak_vp;
+        entries[used].loot = board == 1 ? p.monthly_loot : p.peak_loot;
+        entries[used].score = board == 2
+                                  ? (uint64_t)entries[used].vp * 100 + entries[used].loot / 10
+                                  : (uint64_t)entries[used].vp * 1000 + entries[used].loot / 1000;
+        used++;
+    }
+    if (used > 1) {
+        qsort(entries, (size_t)used, sizeof(*entries), pk_rank_compare);
+    }
+    sb_str(b, "[");
+    for (i = 0; i < used; i++) {
+        if (i) {
+            sb_str(b, ",");
+        }
+        if (!i || entries[i].score != entries[i - 1].score) {
+            rank = i + 1;
+        }
+        sb_str(b, "{\"playerId\":");
+        pk_json_string(b, entries[i].name, 1);
+        sb_fmt(b, ",\"rank\":%d,\"score\":%llu,\"peakVictoryPoints\":%lu,\"peakLoot\":%lu}",
+               rank, (unsigned long long)entries[i].score, (unsigned long)entries[i].vp,
+               (unsigned long)entries[i].loot);
+        if (b->oom || b->len > 60000) {
+            break;
+        }
+    }
+    free(entries);
+    sb_str(b, "]");
+    return b->oom || b->len > 60000 ? -1 : 0;
+}
+
+static int pk_json(gcs_native *n, sbuf *b)
+{
+    static const char *const results[] = { "", "Sold", "No sale", "Won", "Refunded" };
+    char stamp[32];
+    int i, j, year, month, count = gcs_pk_profile_count(n->pk);
+    if (!pk_timestamp((long)time(NULL), stamp, sizeof(stamp)) ||
+        sscanf(stamp, "%4d-%2d", &year, &month) != 2) {
+        return -1;
+    }
+    sb_fmt(b, "{\"version\":1,\"description\":\"Live Pocket Kingdom data; leaderboard rules are approximations, not the original rankings.\","
+              "\"updatedAt\":\"%s\",\"auctionHistoryPartial\":true,"
+              "\"leaderboards\":{\"allTimeOwners\":{\"period\":\"All time\","
+              "\"method\":\"Approximation: 1000 x peak VP + floor(peak loot / 1000); PvP and unit counts unavailable\",\"entries\":",
+           stamp);
+    if (pk_rank_board(n, b, 0, year * 100 + month) != 0) {
+        return -1;
+    }
+    sb_fmt(b, "},\"monthlyOwners\":{\"period\":\"%.7s\","
+              "\"method\":\"Approximation: 1000 x monthly peak VP + floor(monthly peak loot / 1000); PvP and unit counts unavailable\",\"entries\":",
+           stamp);
+    if (pk_rank_board(n, b, 1, year * 100 + month) != 0) {
+        return -1;
+    }
+    sb_str(b, "},\"allTimeLooters\":{\"period\":\"All time\","
+              "\"method\":\"Approximation: 100 x peak VP + floor(peak loot / 10); balance is not lifetime loot earned; PvP and unit counts unavailable\",\"entries\":");
+    if (pk_rank_board(n, b, 2, year * 100 + month) != 0) {
+        return -1;
+    }
+    sb_str(b, "}},\"players\":[");
+    for (i = 0; i < count; i++) {
+        gcs_pk_profile p;
+        if (gcs_pk_profile_get(n->pk, i, &p) != 0) {
+            return -1;
+        }
+        if (i) {
+            sb_str(b, ",");
+        }
+        sb_str(b, "{\"id\":");
+        pk_json_string(b, p.name, 1);
+        sb_str(b, ",\"name\":");
+        pk_json_string(b, p.name, 0);
+        sb_str(b, ",\"topUnit\":null,\"loot\":");
+        if (p.has_summary) {
+            sb_fmt(b, "%lu", (unsigned long)p.loot);
+        } else {
+            sb_str(b, "null");
+        }
+        sb_str(b, ",\"victoryPoints\":");
+        if (p.has_summary) {
+            sb_fmt(b, "%lu", (unsigned long)p.vp);
+        } else {
+            sb_str(b, "null");
+        }
+        sb_str(b, ",\"pvpUnitsOwned\":null,\"pvpWins\":null,\"pvpLosses\":null,\"skillRating\":null,\"labLevel\":null,\"topItems\":null,\"throneRoom\":null,\"vault\":null,\"quote\":");
+        {
+            const char *quote = gcs_accounts_get(n->acc, p.name, "quote");
+            if (quote[0]) {
+                pk_json_quote(b, quote);
+            } else {
+                sb_str(b, "null");
+            }
+        }
+        sb_str(b, ",\"recentAuctions\":");
+        if (!p.nhistory) {
+            sb_str(b, "null");
+        } else {
+            sb_str(b, "[");
+            for (j = 0; j < p.nhistory; j++) {
+                const gcs_pk_history *h = &p.history[j];
+                int k;
+                if (h->result < 1 || h->result > 4 || !pk_timestamp(h->collected, stamp, sizeof(stamp))) {
+                    return -1;
+                }
+                if (j) {
+                    sb_str(b, ",");
+                }
+                sb_str(b, "{\"item\":\"Item code ");
+                for (k = 0; k < 7; k++) {
+                    sb_fmt(b, "%02x", (unsigned)h->item[k]);
+                }
+                sb_fmt(b, "\",\"date\":\"%s\",\"result\":\"%s\",\"loot\":%lu}", stamp,
+                       results[h->result], (unsigned long)h->amount);
+            }
+            sb_str(b, "]");
+        }
+        sb_str(b, "}");
+        if (b->oom || b->len > 60000) {
+            return -1;
+        }
+    }
+    sb_str(b, "]}");
+    return b->oom || b->len > 60000 ? -1 : 0;
+}
+
+static void pk_web_answer(gcs_native *n, conn *c, const char *path, int is_get)
+{
+    const char *asset = NULL, *type = NULL;
+    char *data;
+    size_t len;
+    if (!n->pk_web[0] || !is_get) {
+        http_answer(n, c, NULL, NULL, NULL);
+        return;
+    }
+    if (!strcmp(path, "/pocket-kingdom/data.json")) {
+        sbuf b;
+        memset(&b, 0, sizeof(b));
+        if (pk_json(n, &b) != 0) {
+            static const char error[] = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            LOG_W("http: unable to generate Pocket Kingdom JSON (allocation, timestamp or size limit)");
+            tcp_write(n, c, error, sizeof(error) - 1);
+            tcp_close(n, c, GCN_CLOSE_FIN);
+        } else {
+            http_answer_n(n, c, b.d, b.len, "application/json; charset=utf-8", NULL);
+        }
+        free(b.d);
+        return;
+    }
+    if (!strcmp(path, "/pocket-kingdom/") || !strcmp(path, "/pocket-kingdom/index.html")) {
+        asset = "/index.html";
+        type = "text/html; charset=utf-8";
+    } else if (!strcmp(path, "/pocket-kingdom/app.js")) {
+        asset = "/app.js";
+        type = "text/javascript; charset=utf-8";
+    } else if (!strcmp(path, "/pocket-kingdom/style.css")) {
+        asset = "/style.css";
+        type = "text/css; charset=utf-8";
+    } else if (!strcmp(path, "/pocket-kingdom/kingdom-logo-web.png")) {
+        asset = "/kingdom-logo-web.png";
+        type = "image/png";
+    }
+    data = asset ? www_read(n, n->pk_web, "", asset, &len) : NULL;
+    if (asset && !data) {
+        LOG_W("http: Pocket Kingdom website asset %s is unavailable", asset);
+    }
+    http_answer_n(n, c, data, data ? len : 0, type, NULL);
+    free(data);
 }
 
 /* 1 when one complete request was handled */
@@ -1109,6 +1391,10 @@ static int http_input(gcs_native *n, conn *c)
         copy_str(base, path, sizeof(base));
         base[strcspn(base, ";?")] = 0;
         bl = strlen(base);
+        if (!strncmp(base, "/pocket-kingdom/", 16)) {
+            pk_web_answer(n, c, base, !strncmp(first, "GET ", 4));
+            return 1;
+        }
         if (!session_user(n, cookie, user, sizeof(user))) {
             copy_str(user, peer_user_get(n, c->key), sizeof(user));
         }

@@ -50,6 +50,7 @@ typedef struct
     char pk_data[256];                /* Pocket Kingdom: kingdoms, Global Auction, waiting chat; empty: memory only */
     char scores_data[256];            /* SegaChat leaderboards (Ashen), skill points (Worms World Party); empty: memory only */
     char www_root[256];               /* Arena device pages (news, support, lists); empty: built-in placeholders */
+    char pk_web_root[256];            /* Pocket Kingdom website assets; empty: disabled */
     char roster_data[256];            /* SegaChat friends, friend requests, offline messages; empty: memory only */
     char tournaments[256];            /* the operator's tournament list (gcs_tourney.h); empty or missing: none */
     char tournament_data[256];        /* tournament standings and activities; empty: memory only */

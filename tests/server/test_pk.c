@@ -558,6 +558,69 @@ static void test_auction(void)
         gcs_pk_get_stats(K, &st2);
         CHECK_EQ(st2.auctions, 0); /* everything collected */
     }
+    gcs_pk_destroy(K);
+    K = gcs_pk_create(DATA_FILE, io_log, NULL);
+    CHECK(K != NULL);
+    gcs_pk_set_output(K, out, NULL);
+    G = gcs_pk_game(K);
+    G->joined(G->ctx, NULL, P[3].uid, P[3].name);
+    reg(&P[3], 1, 0); /* save again after loading the history */
+    {
+        FILE *f = fopen(DATA_FILE, "r");
+        char line[1024];
+        int alice = 0, bob = 0, carol = 0;
+        CHECK(f != NULL);
+        if (f) {
+            while (fgets(line, sizeof(line), f)) {
+                if (!strncmp(line, "H\tAlice\t", 8)) {
+                    alice++;
+                    CHECK(strstr(line, "\t1\t2000\n") || strstr(line, "\t2\t0\n"));
+                } else if (!strncmp(line, "H\tBob\t", 6)) {
+                    bob++;
+                    CHECK(strstr(line, "\t3\t2000\n") != NULL);
+                } else if (!strncmp(line, "H\tCarol\t", 8)) {
+                    carol++;
+                    CHECK(strstr(line, "\t4\t1500\n") != NULL);
+                }
+            }
+            fclose(f);
+        }
+        CHECK_EQ(alice, 2);
+        CHECK_EQ(bob, 1);
+        CHECK_EQ(carol, 1);
+    }
+    teardown();
+}
+
+static void test_history_limit(void)
+{
+    int i, s, back = 0, won = 0, count = 0;
+    gc_u8 st[10];
+    gc_u32 ids[10];
+    FILE *f;
+    char line[1024];
+    setup();
+    for (i = 0; i < 7; i++) {
+        gcs_pk_set_time(K, T0 + (long)i * (GCSP_AUCTION_SECS + 2));
+        exhibit(&P[0], 2, 3, 100, &s);
+        CHECK_EQ(s, 0);
+        gcs_pk_set_time(K, T0 + (long)i * (GCSP_AUCTION_SECS + 2) + GCSP_AUCTION_SECS + 1);
+        CHECK_EQ(mylist(&P[0], 2, st, ids, &back, &won), 1);
+    }
+    f = fopen(DATA_FILE, "r");
+    CHECK(f != NULL);
+    if (f) {
+        while (fgets(line, sizeof(line), f)) {
+            if (!strncmp(line, "H\tAlice\t", 8)) {
+                unsigned long id = 0;
+                CHECK(sscanf(line, "H\tAlice\t%lu", &id) == 1);
+                CHECK_EQ(id, 7 - count);
+                count++;
+            }
+        }
+        fclose(f);
+    }
+    CHECK_EQ(count, 5);
     teardown();
 }
 
@@ -980,12 +1043,131 @@ static void test_snap(void)
     gcs_pk_destroy(pk);
 }
 
+static void ranking_summary(player *pl, gc_u32 vp, gc_u32 loot)
+{
+    gc_u8 m[112];
+    memset(m, 0, sizeof(m));
+    m[0] = GCSP_SUMMARY;
+    put32(m + 4, vp);
+    put32(m + 8, loot);
+    send(pl, m, sizeof(m));
+    CHECK(take(pl, GCSP_ANSWER | GCSP_SUMMARY) != NULL);
+}
+
+static void test_ranking_observations(void)
+{
+    gcs_pk_profile profile;
+    FILE *f;
+    int i;
+    setup();
+    gcs_pk_set_time(K, 1798761599L); /* 2026-12-31 UTC */
+    ranking_summary(&P[0], 100, 500);
+    ranking_summary(&P[0], 100, 500);
+    ranking_summary(&P[0], 60, 200);
+    CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
+    CHECK_EQ(profile.vp, 60);
+    CHECK_EQ(profile.loot, 200);
+    CHECK_EQ(profile.peak_vp, 100);
+    CHECK_EQ(profile.peak_loot, 500);
+    CHECK_EQ(profile.monthly_vp, 100);
+    CHECK_EQ(profile.monthly_loot, 500);
+    CHECK(profile.has_monthly_loot);
+    CHECK_EQ(profile.ranking_month, 202612);
+    gcs_pk_destroy(K);
+    K = gcs_pk_create(DATA_FILE, io_log, NULL);
+    CHECK(K != NULL);
+    gcs_pk_set_output(K, out, NULL);
+    G = gcs_pk_game(K);
+    G->joined(G->ctx, NULL, P[0].uid, P[0].name);
+    CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
+    CHECK_EQ(profile.peak_vp, 100);
+    CHECK_EQ(profile.peak_loot, 500);
+    CHECK_EQ(profile.monthly_vp, 100);
+    CHECK_EQ(profile.monthly_loot, 500);
+    CHECK(profile.has_monthly_loot);
+    CHECK_EQ(profile.ranking_month, 202612);
+    gcs_pk_set_time(K, 1798761600L); /* 2027-01-01 UTC */
+    ranking_summary(&P[0], 70, 600);
+    ranking_summary(&P[0], 80, 400);
+    CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
+    CHECK_EQ(profile.monthly_vp, 80);
+    CHECK_EQ(profile.monthly_loot, 600);
+    CHECK_EQ(profile.ranking_month, 202701);
+    CHECK_EQ(profile.peak_vp, 100);
+    CHECK_EQ(profile.peak_loot, 600);
+    gcs_pk_set_time(K, 1798761599L);
+    ranking_summary(&P[0], 200, 300);
+    CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
+    CHECK_EQ(profile.ranking_month, 202701);
+    CHECK_EQ(profile.monthly_vp, 80);
+    CHECK_EQ(profile.monthly_loot, 600);
+    CHECK_EQ(profile.peak_vp, 200);
+    gcs_pk_set_time(K, 1801440000L); /* 2027-02-01 UTC */
+    ranking_summary(&P[0], 0, 0);
+    CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
+    CHECK_EQ(profile.ranking_month, 202702);
+    CHECK_EQ(profile.monthly_vp, 0);
+    CHECK_EQ(profile.monthly_loot, 0);
+    CHECK(profile.has_monthly_loot);
+    CHECK_EQ(profile.peak_vp, 200);
+    teardown();
+
+    f = fopen(DATA_FILE, "w");
+    CHECK(f != NULL);
+    if (!f) {
+        return;
+    }
+    fprintf(f, "N\t1\nK\tAlice\t0\t00000000\t42\t99\t0\t");
+    for (i = 0; i < 112; i++) {
+        fputs("00", f);
+    }
+    fputc('\n', f);
+    fclose(f);
+    K = gcs_pk_create(DATA_FILE, io_log, NULL);
+    CHECK(K != NULL);
+    CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
+    CHECK_EQ(profile.peak_vp, 42);
+    CHECK_EQ(profile.peak_loot, 99);
+    CHECK_EQ(profile.ranking_month, 0);
+    CHECK(!profile.has_monthly_loot);
+    teardown();
+
+    f = fopen(DATA_FILE, "w");
+    CHECK(f != NULL);
+    if (!f) {
+        return;
+    }
+    fprintf(f, "N\t1\nK\tAlice\t0\t00000000\t42\t99\t0\t");
+    for (i = 0; i < 112; i++) {
+        fputs("00", f);
+    }
+    fputs("\nR\tAlice\t100\t500\t202612\t90\n", f);
+    fclose(f);
+    K = gcs_pk_create(DATA_FILE, io_log, NULL);
+    CHECK(K != NULL);
+    gcs_pk_set_output(K, out, NULL);
+    gcs_pk_set_time(K, 1798761599L);
+    G = gcs_pk_game(K);
+    G->joined(G->ctx, NULL, P[0].uid, P[0].name);
+    CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
+    CHECK(!profile.has_monthly_loot);
+    CHECK_EQ(profile.monthly_vp, 90);
+    ranking_summary(&P[0], 50, 25);
+    CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
+    CHECK(profile.has_monthly_loot);
+    CHECK_EQ(profile.monthly_vp, 90);
+    CHECK_EQ(profile.monthly_loot, 25);
+    teardown();
+}
+
 int main(int argc, char **argv)
 {
     g_verbose = argc > 1 && !strcmp(argv[1], "-v");
+    RUN(test_ranking_observations);
     RUN(test_kingdoms);
     RUN(test_relay);
     RUN(test_auction);
+    RUN(test_history_limit);
     RUN(test_limits_and_persistence);
     RUN(test_fuzz);
     RUN(test_snap);

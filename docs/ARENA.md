@@ -1395,9 +1395,19 @@ another area.
   bids per player (results not yet collected count); prices up to
   9,999,999. A bid must be at least the starting price, or higher than the
   current price. The browse filter uses the category only (item type and
-  rarity need the game's item tables), sorted by end time.
+  rarity need the game's item tables), sorted by end time. The server keeps
+  up to five collected auction outcomes per player from when tracking was
+  added; earlier history and uncollected results are not included.
 - Data file `pk_data` (default `gamecomms-pk.dat`), tab separated lines
-  N (next auction id), K (kingdom), A (auction), B (bid), M (waiting chat).
+  N (next auction id), K (kingdom), A (auction), B (bid), M (waiting chat),
+  H (collected auction outcome, newest first per player), and R (observed peak
+  VP, peak loot, UTC year/month, monthly peak VP and optional monthly peak loot).
+  Older files without H or R records remain readable; their last summary initializes
+  the all-time peaks. Older R records lack monthly loot, so a new report is needed
+  before the kingdom qualifies for the monthly composite score. See
+  `server/deploy/pocket-kingdom/README.md` for the optional website's proxy
+  ranking rules and data limitations. The website rankings do not implement
+  the game's separate All-Time Owner Board protocol.
 
 Not implemented: bots ("Cannot chat with Bot!": the game seems to fill
 the map with its own), the All-Time Owner Board (the Arena menus ask the

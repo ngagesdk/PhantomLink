@@ -60,6 +60,32 @@ extern "C" {
 
 typedef struct gcs_pk gcs_pk;
 
+#define GCSP_HISTORY_MAX 5
+
+typedef struct
+{
+    gc_u32 id, amount;
+    gc_u8 item[7];
+    int result; /* 1 sold, 2 no sale, 3 won, 4 refunded */
+    long collected;
+} gcs_pk_history;
+
+typedef struct
+{
+    const char *name;
+    int has_summary;
+    gc_u32 vp, loot, peak_vp, peak_loot, monthly_vp, monthly_loot;
+    int has_monthly_loot;
+    int ranking_month; /* UTC YYYYMM, zero if no monthly observation */
+    const gcs_pk_history *history;
+    int nhistory;
+} gcs_pk_profile;
+
+/** Number of kingdoms and a read-only profile by index. Pointers remain valid
+ *  until the next Pocket Kingdom mutation. Returns -1 for an invalid index. */
+int gcs_pk_profile_count(const gcs_pk *p);
+int gcs_pk_profile_get(const gcs_pk *p, int index, gcs_pk_profile *out);
+
 /** file: where the game data is kept (NULL or "": memory only). */
 gcs_pk *gcs_pk_create(const char *file, void (*log)(void *ctx, int level, const char *line), void *ctx);
 void gcs_pk_destroy(gcs_pk *p);

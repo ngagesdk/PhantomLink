@@ -32,6 +32,11 @@ typedef struct
     gc_u8 summary[SUMSZ];
     int has_summary;
     long seen; /* last time online, seconds since 1970         */
+    gc_u32 peak_vp, peak_loot, monthly_vp, monthly_loot;
+    int ranking_month; /* UTC YYYYMM, zero before the first tracked report */
+    int has_monthly_loot;
+    gcs_pk_history history[GCSP_HISTORY_MAX];
+    int nhistory;
 } kingdom;
 
 typedef struct
@@ -234,6 +239,8 @@ static int hex_in(const char *s, gc_u8 *d, size_t n)
  *   A <id> <seller> <item hex14> <start> <price> <bids> <high|-> <end> <seller_done>
  *   B <auction> <user> <held>
  *   M <to> <chat message hex>
+ *   H <user> <id> <item hex14> <collected> <result> <amount>
+ *   R <user> <peak VP> <peak loot> <UTC YYYYMM> <monthly peak VP> <monthly peak loot|->
  */
 
 static void save(gcs_pk *p)
@@ -262,6 +269,25 @@ static void save(gcs_pk *p)
             fputc('-', f);
         }
         fputc('\n', f);
+    }
+    for (i = 0; i < p->nk; i++) {
+        kingdom *k = &p->k[i];
+        int j;
+        if (k->has_summary) {
+            fprintf(f, "R\t%s\t%lu\t%lu\t%d\t%lu\t", k->name, (unsigned long)k->peak_vp,
+                    (unsigned long)k->peak_loot, k->ranking_month, (unsigned long)k->monthly_vp);
+            if (k->has_monthly_loot) {
+                fprintf(f, "%lu\n", (unsigned long)k->monthly_loot);
+            } else {
+                fputs("-\n", f);
+            }
+        }
+        for (j = 0; j < k->nhistory; j++) {
+            gcs_pk_history *h = &k->history[j];
+            fprintf(f, "H\t%s\t%lu\t", k->name, (unsigned long)h->id);
+            hex_out(f, h->item, ITEMSZ);
+            fprintf(f, "\t%ld\t%d\t%lu\n", h->collected, h->result, (unsigned long)h->amount);
+        }
     }
     for (i = 0; i < p->na; i++) {
         auction *a = &p->a[i];
@@ -332,8 +358,51 @@ static void load(gcs_pk *p)
             k.loot = (gc_u32)strtoul(fl[5], NULL, 10);
             k.seen = strtol(fl[6], NULL, 10);
             k.has_summary = strcmp(fl[7], "-") != 0 && hex_in(fl[7], k.summary, SUMSZ) == 0;
+            k.peak_vp = k.vp;
+            k.peak_loot = k.loot;
             if (grow((void **)&p->k, &p->capk, p->nk + 1, sizeof(kingdom)) == 0) {
                 p->k[p->nk++] = k;
+            }
+        } else if ((n == 6 || n == 7) && !strcmp(fl[0], "R") && fl[1][0]) {
+            int i;
+            for (i = 0; i < p->nk; i++) {
+                kingdom *k = &p->k[i];
+                if (ieq(k->name, fl[1]) && k->has_summary) {
+                    k->peak_vp = (gc_u32)strtoul(fl[2], NULL, 10);
+                    if (k->peak_vp < k->vp) {
+                        k->peak_vp = k->vp;
+                    }
+                    k->peak_loot = (gc_u32)strtoul(fl[3], NULL, 10);
+                    if (k->peak_loot < k->loot) {
+                        k->peak_loot = k->loot;
+                    }
+                    k->ranking_month = atoi(fl[4]);
+                    k->monthly_vp = (gc_u32)strtoul(fl[5], NULL, 10);
+                    if (n == 7 && strcmp(fl[6], "-")) {
+                        k->monthly_loot = (gc_u32)strtoul(fl[6], NULL, 10);
+                        k->has_monthly_loot = 1;
+                    }
+                    break;
+                }
+            }
+        } else if (n == 7 && !strcmp(fl[0], "H") && fl[1][0]) {
+            int i;
+            for (i = 0; i < p->nk; i++) {
+                kingdom *k = &p->k[i];
+                if (ieq(k->name, fl[1]) && k->nhistory < GCSP_HISTORY_MAX) {
+                    gcs_pk_history h;
+                    memset(&h, 0, sizeof(h));
+                    h.id = (gc_u32)strtoul(fl[2], NULL, 10);
+                    h.collected = strtol(fl[4], NULL, 10);
+                    h.result = atoi(fl[5]);
+                    h.amount = (gc_u32)strtoul(fl[6], NULL, 10);
+                    if (hex_in(fl[3], h.item, ITEMSZ) == 0 && h.result >= 1 && h.result <= 4) {
+                        k->history[k->nhistory++] = h;
+                    } else {
+                        LOG_W("invalid auction history for '%s'", fl[1]);
+                    }
+                    break;
+                }
             }
         } else if (n == 10 && !strcmp(fl[0], "A") && fl[2][0]) {
             auction a;
@@ -450,6 +519,26 @@ static kingdom *kingdom_get(gcs_pk *p, const char *name)
     copy_name(k->name, name);
     k->area = -1;
     return k;
+}
+
+static void record_auction(gcs_pk *p, const char *user, const auction *a, int result, gc_u32 amount)
+{
+    kingdom *k = kingdom_get(p, user);
+    gcs_pk_history *h;
+    if (!k) {
+        LOG_E("cannot retain auction history for '%s'", user);
+        return;
+    }
+    if (k->nhistory < GCSP_HISTORY_MAX) {
+        k->nhistory++;
+    }
+    memmove(&k->history[1], &k->history[0], (size_t)(k->nhistory - 1) * sizeof(k->history[0]));
+    h = &k->history[0];
+    h->id = a->id;
+    h->amount = amount;
+    memcpy(h->item, a->item, ITEMSZ);
+    h->result = result;
+    h->collected = now_s(p);
 }
 
 static auction *auction_by_id(gcs_pk *p, gc_u32 id)
@@ -891,6 +980,7 @@ static void on_mylist(gcs_pk *p, gcs_snap *s, player *pl, const gc_u8 *d)
             } else {
                 st = (gc_u8)(a->bids ? 3 : 4); /* sold (loot) or no sale (item back) */
                 if (mode == 2) {
+                    record_auction(p, pl->name, a, a->bids ? 1 : 2, a->bids ? a->price : 0);
                     a->seller_done = 1;
                     changed = 1;
                     LOG_I("'%s' collects auction %lu: %s", pl->name, (unsigned long)a->id,
@@ -933,6 +1023,7 @@ static void on_mylist(gcs_pk *p, gcs_snap *s, player *pl, const gc_u8 *d)
             }
             entry(p, r + 4 + 24 * n++, a, st, b->held);
             if (mode == 3 && st >= 3) {
+                record_auction(p, pl->name, a, st == 3 ? 3 : 4, b->held);
                 LOG_I("'%s' collects auction %lu: %s", pl->name, (unsigned long)a->id, st == 3 ? "won" : "refund");
                 bid_remove(p, b);
                 changed = 1;
@@ -955,11 +1046,39 @@ static void on_summary(gcs_pk *p, gcs_snap *s, player *pl, const gc_u8 *d)
 {
     kingdom *k = kingdom_get(p, pl->name);
     if (k) {
+        time_t t = (time_t)now_s(p);
+        struct tm *utc = gmtime(&t);
+        int month = utc ? (utc->tm_year + 1900) * 100 + utc->tm_mon + 1 : 0;
+        gc_u32 vp = be32(d + 4), loot = be32(d + 8);
+        if (!k->has_summary || vp > k->peak_vp) {
+            k->peak_vp = vp;
+        }
+        if (!k->has_summary || loot > k->peak_loot) {
+            k->peak_loot = loot;
+        }
+        if (!month) {
+            LOG_E("cannot determine UTC month for '%s' ranking", pl->name);
+        } else if (month > k->ranking_month) {
+            k->ranking_month = month;
+            k->monthly_vp = vp;
+            k->monthly_loot = loot;
+            k->has_monthly_loot = 1;
+        } else if (month == k->ranking_month) {
+            if (vp > k->monthly_vp) {
+                k->monthly_vp = vp;
+            }
+            if (!k->has_monthly_loot || loot > k->monthly_loot) {
+                k->monthly_loot = loot;
+            }
+            k->has_monthly_loot = 1;
+        } else if (month < k->ranking_month) {
+            LOG_W("clock moved backwards; monthly ranking for '%s' not updated", pl->name);
+        }
         memcpy(k->summary, d, SUMSZ);
         k->has_summary = 1;
-        k->vp = be32(d + 4);
-        k->loot = be32(d + 8);
-        k->seen = now_s(p);
+        k->vp = vp;
+        k->loot = loot;
+        k->seen = (long)t;
         save(p);
         LOG_I("'%s': %lu victory points, %lu loot", pl->name, (unsigned long)k->vp, (unsigned long)k->loot);
     }
@@ -1176,6 +1295,33 @@ void gcs_pk_set_output(gcs_pk *p, void (*fn)(void *ctx, gc_u32 uid, const gc_u8 
 void gcs_pk_set_time(gcs_pk *p, long t)
 {
     p->fixed_time = t;
+}
+
+int gcs_pk_profile_count(const gcs_pk *p)
+{
+    return p ? p->nk : 0;
+}
+
+int gcs_pk_profile_get(const gcs_pk *p, int index, gcs_pk_profile *out)
+{
+    const kingdom *k;
+    if (!p || !out || index < 0 || index >= p->nk) {
+        return -1;
+    }
+    k = &p->k[index];
+    out->name = k->name;
+    out->has_summary = k->has_summary;
+    out->vp = k->vp;
+    out->loot = k->loot;
+    out->peak_vp = k->peak_vp;
+    out->peak_loot = k->peak_loot;
+    out->monthly_vp = k->monthly_vp;
+    out->monthly_loot = k->monthly_loot;
+    out->has_monthly_loot = k->has_monthly_loot;
+    out->ranking_month = k->ranking_month;
+    out->history = k->history;
+    out->nhistory = k->nhistory;
+    return 0;
 }
 
 void gcs_pk_get_stats(const gcs_pk *p, gcs_pk_stats *st)

@@ -5,9 +5,11 @@
  *
  * SPDX-License-Identifier: MIT */
 #include "gc_test.h"
+#include "gcs_accounts.h"
 #include "gcs_core.h"
 #include "gcs_direct.h"
 #include "gcs_native.h"
+#include "gcs_pk.h"
 
 #include <stdio.h>
 
@@ -15,7 +17,7 @@
 
 typedef struct
 {
-    char rx[16384];
+    char rx[65536];
     size_t len;
     int fin;
     int reset;
@@ -108,6 +110,19 @@ static const char *http(fake_sock *s, const gc_u8 ip[4], gc_u16 port, const char
     return s->rx;
 }
 
+static const char *get_page(fake_sock *s, const char *path)
+{
+    char req[512];
+    memset(s, 0, sizeof(*s));
+    snprintf(req, sizeof(req), "GET %s HTTP/1.1\r\nHost: localhost\r\n\r\n", path);
+    CHECK_EQ(gcs_direct_tcp_open(d, s, IP_A, 1900, GCSD_HTTP, now), 0);
+    gcs_direct_tcp_input(d, s, (const gc_u8 *)req, strlen(req), now);
+    CHECK(s->fin);
+    gcs_direct_tcp_eof(d, s, now);
+    gcs_direct_tcp_gone(d, s);
+    return s->rx;
+}
+
 #define LOGIN(s, ip, port, u, p, i)                                                                 \
     http(s, ip, port, "authenticateUser2",                                                          \
          "<username xsi:type=\"xsd:string\">" u "</username>\n<password xsi:type=\"xsd:string\">" p \
@@ -144,6 +159,7 @@ static void test_direct(void)
     remove(ACC);
     gcs_default_config(&sc);
     strcpy(sc.arena_accounts, ACC);
+    sc.pk_data[0] = 0;
     memset(&sio, 0, sizeof(sio));
     sio.write = s_write;
     sio.close = s_close;
@@ -246,6 +262,102 @@ static void test_direct(void)
     gcs_direct_udp_input(d, GCSD_SNAP, IP_A, 40001, u, ul, now);
     CHECK_EQ(udp_len, 0);
 
+    {
+        gcs_native *native = gcs_core_native(core);
+        gcs_pk *pk = gcs_native_pk(native);
+        const gcs_snap_game *game = gcs_pk_game(pk);
+        gc_u8 msg[112];
+        r = get_page(&socks[0], "/pocket-kingdom/data.json");
+        CHECK(strstr(r, "404 Not Found") != NULL);
+        gcs_native_set_pk_web_root(native, PK_WEB_DIR);
+        r = get_page(&socks[0], "/pocket-kingdom/kingdom-logo-web.png");
+        {
+            char logo[65536];
+            FILE *file = fopen(PK_WEB_DIR "/kingdom-logo-web.png", "rb");
+            size_t len = file ? fread(logo, 1, sizeof(logo), file) : 0;
+            const char *body = strstr(r, "\r\n\r\n");
+            CHECK(file != NULL && len > 8);
+            if (file) {
+                fclose(file);
+            }
+            CHECK(strstr(r, "200 OK") && strstr(r, "Content-Type: image/png"));
+            CHECK(body && socks[0].len - (size_t)(body + 4 - r) == len && !memcmp(body + 4, logo, len));
+        }
+        game->joined(game->ctx, NULL, 77, "A\"B");
+        memset(msg, 0, sizeof(msg));
+        msg[0] = GCSP_SUMMARY;
+        msg[7] = 12;
+        msg[10] = 1;
+        msg[11] = 84; /* 340 loot */
+        game->data(game->ctx, NULL, 77, msg, sizeof(msg));
+        r = get_page(&socks[0], "/pocket-kingdom/data.json?fresh=1");
+        CHECK(strstr(r, "200 OK") && strstr(r, "application/json") && strstr(r, "Cache-Control: no-store"));
+        CHECK(strstr(r, "\"id\":\"a\\\"b\"") && strstr(r, "\"name\":\"A\\\"B\""));
+        CHECK(strstr(r, "\"loot\":340") && strstr(r, "\"victoryPoints\":12"));
+        CHECK(strstr(r, "\"recentAuctions\":null") && strstr(r, "PvP and unit counts unavailable"));
+        CHECK(strstr(r, "\"pvpUnitsOwned\":null,\"pvpWins\":null,\"pvpLosses\":null"));
+        CHECK(strstr(r, "\"playerId\":\"a\\\"b\",\"rank\":1,\"score\":12000,\"peakVictoryPoints\":12,\"peakLoot\":340"));
+        CHECK(strstr(r, "\"playerId\":\"a\\\"b\",\"rank\":1,\"score\":1234,\"peakVictoryPoints\":12,\"peakLoot\":340"));
+        CHECK(strstr(r, "\"quote\":null"));
+        CHECK_EQ(gcs_accounts_set(gcs_native_accounts(native), "bOB", "quote", "Win \"fair\"\\now\nnext"), 0);
+        game->joined(game->ctx, NULL, 78, "Bob");
+        msg[7] = 20;
+        game->data(game->ctx, NULL, 78, msg, sizeof(msg));
+        r = get_page(&socks[0], "/pocket-kingdom/data.json");
+        CHECK(strstr(r, "\"quote\":\"Win \\\"fair\\\"\\\\now\\u000anext\""));
+        CHECK_EQ(gcs_accounts_set(gcs_native_accounts(native), "bob", "quote", "Caf\xc3\xa9\xe2\x80\x94win"), 0);
+        r = get_page(&socks[0], "/pocket-kingdom/data.json");
+        CHECK(strstr(r, "\"quote\":\"Caf\xc3\xa9\xe2\x80\x94win\""));
+        CHECK_EQ(gcs_accounts_set(gcs_native_accounts(native), "bob", "quote", "Updated"), 0);
+        r = get_page(&socks[0], "/pocket-kingdom/data.json");
+        CHECK(strstr(r, "\"quote\":\"Updated\""));
+        CHECK_EQ(gcs_accounts_set(gcs_native_accounts(native), "bob", "quote", ""), 0);
+        r = get_page(&socks[0], "/pocket-kingdom/data.json");
+        CHECK(!strstr(r, "\"quote\":\"Updated\""));
+        CHECK(strstr(r, "\"quote\":null"));
+        game->joined(game->ctx, NULL, 79, "Carol");
+        msg[7] = 12;
+        game->data(game->ctx, NULL, 79, msg, sizeof(msg));
+        game->joined(game->ctx, NULL, 80, "Dave");
+        msg[7] = 3;
+        game->data(game->ctx, NULL, 80, msg, sizeof(msg));
+        msg[7] = 1;
+        msg[10] = 0;
+        msg[11] = 50;
+        game->data(game->ctx, NULL, 77, msg, sizeof(msg));
+        msg[7] = 0;
+        msg[9] = 7;
+        msg[10] = 161;
+        msg[11] = 32; /* 500000 loot */
+        game->data(game->ctx, NULL, 78, msg, sizeof(msg));
+        r = get_page(&socks[0], "/pocket-kingdom/data.json");
+        CHECK(strstr(r, "\"loot\":50,\"victoryPoints\":1"));
+        CHECK(strstr(r, "\"playerId\":\"bob\",\"rank\":1,\"score\":20500,\"peakVictoryPoints\":20,\"peakLoot\":500000"));
+        CHECK(strstr(r, "\"playerId\":\"bob\",\"rank\":1,\"score\":52000,\"peakVictoryPoints\":20,\"peakLoot\":500000"));
+        CHECK(strstr(r, "\"playerId\":\"a\\\"b\",\"rank\":2,\"score\":12000"));
+        CHECK(strstr(r, "\"playerId\":\"carol\",\"rank\":2,\"score\":12000"));
+        CHECK(strstr(r, "\"playerId\":\"dave\",\"rank\":4,\"score\":3000"));
+        {
+            const char *monthly = strstr(r, "\"monthlyOwners\"");
+            CHECK(monthly && strstr(monthly, "\"playerId\":\"bob\",\"rank\":1,\"score\":20500,\"peakVictoryPoints\":20,\"peakLoot\":500000"));
+        }
+        /* Dave's loot beats Bob on the loot-weighted board but not the owner board. */
+        msg[7] = 3;
+        msg[9] = 15;
+        msg[10] = 66;
+        msg[11] = 64; /* 1000000 loot */
+        game->data(game->ctx, NULL, 80, msg, sizeof(msg));
+        r = get_page(&socks[0], "/pocket-kingdom/data.json");
+        CHECK(strstr(r, "\"playerId\":\"dave\",\"rank\":4,\"score\":4000"));
+        CHECK(strstr(r, "\"playerId\":\"dave\",\"rank\":1,\"score\":100300"));
+        memset(msg + 4, 255, 8);
+        game->data(game->ctx, NULL, 80, msg, sizeof(msg));
+        r = get_page(&socks[0], "/pocket-kingdom/data.json");
+        CHECK(strstr(r, "\"playerId\":\"dave\",\"rank\":1,\"score\":4294971589967"));
+        CHECK(strstr(r, "\"playerId\":\"dave\",\"rank\":1,\"score\":429926226229"));
+        r = get_page(&socks[0], "/pocket-kingdom/serve.py");
+        CHECK(strstr(r, "404 Not Found") != NULL);
+    }
     gcs_direct_destroy(d);
     gcs_core_destroy(core);
     remove(ACC);
