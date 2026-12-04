@@ -294,6 +294,13 @@ static void test_direct(void)
             CHECK(strstr(r, "200 OK") && strstr(r, "Content-Type: image/png"));
             CHECK(body && socks[0].len - (size_t)(body + 4 - r) == len && !memcmp(body + 4, logo, len));
         }
+        /* Only players with an Arena account are published. */
+        gcs_accounts_login(gcs_native_accounts(native), "A\"B", "pw", "350000000000021");
+        gcs_accounts_login(gcs_native_accounts(native), "Carol", "pw", "350000000000022");
+        gcs_accounts_login(gcs_native_accounts(native), "Dave", "pw", "350000000000023");
+        CHECK(gcs_accounts_exists(gcs_native_accounts(native), "A\"B", NULL));
+        CHECK(gcs_accounts_exists(gcs_native_accounts(native), "Carol", NULL));
+        CHECK(gcs_accounts_exists(gcs_native_accounts(native), "Dave", NULL));
         game->joined(game->ctx, NULL, 77, "A\"B");
         memset(msg, 0, sizeof(msg));
         msg[0] = GCSP_SUMMARY;

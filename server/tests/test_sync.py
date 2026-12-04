@@ -203,14 +203,24 @@ def main():
         web = ROOT / "web"
         web.mkdir()
         pk_data = ROOT / "pk.dat"
-        pk_data.write_text("N\t1\nK\tAlice\t-1\t00000000\t70\t36220\t0\t" + "00" * 112 + "\n")
+        pk_data.write_text("N\t1\nK\tAlice\t-1\t00000000\t70\t36220\t0\t" + "00" * 112 + "\n" +
+                           "K\tGhost\t-1\t00000000\t9\t9\t0\t" + "00" * 112 + "\n")
         alice.write_bytes((1).to_bytes(8, "big") + save_archive(200, 149460, 12, 8, zipfile.ZIP_STORED))
         options = ["--pk_web_root=" + str(web), "--pk_data=" + str(pk_data)]
         proc = start(p, bridge, accounts, directory, options)
-        def player():
-            snapshot = json.loads((web / "data.json").read_text())
-            return next(x for x in snapshot["players"] if x["name"] == "Alice"), snapshot
-        entry, snapshot = player()
+        def player(source=None):
+            for _ in range(100):  # startup replay can finish after the port opens
+                try:
+                    snapshot = json.loads((web / "data.json").read_text())
+                    entry = next(x for x in snapshot["players"] if x["name"] == "Alice")
+                    if source is None or entry["statsSource"] == source:
+                        return entry, snapshot
+                except (OSError, ValueError, StopIteration):
+                    pass
+                time.sleep(.05)
+            raise AssertionError("expected data.json state not published")
+        entry, snapshot = player("synced-save")
+        assert all(x["name"] != "Ghost" for x in snapshot["players"])
         assert (entry["victoryPoints"], entry["loot"], entry["unitCount"], entry["unitLevel"], entry["statsSource"]) == (200, 149460, 12, 8, "synced-save")
         assert entry["saveUploadedAt"] and snapshot["leaderboards"]["allTimeOwners"]["entries"][0]["peakLoot"] == 149460
         new_save = save_archive(205, 152950, 13, 9, zipfile.ZIP_DEFLATED)
@@ -221,9 +231,10 @@ def main():
         entry, _ = player()
         assert (entry["victoryPoints"], entry["loot"]) == (205, 152950)
         stop(proc)
+        (web / "data.json").unlink()
         proc = start(p, bridge, accounts, directory, options)
-        entry, _ = player()
-        assert (entry["victoryPoints"], entry["loot"], entry["statsSource"]) == (70, 36220, "game-summary")
+        entry, _ = player("game-summary")
+        assert (entry["victoryPoints"], entry["loot"]) == (70, 36220)
         stop(proc)
         proc = None
         print("sync integration tests passed")

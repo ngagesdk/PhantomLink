@@ -46,7 +46,7 @@ test('ranking methods and scores appear on boards and profiles', () => {
   assert.match(text(profile), /#2 \(score: 1,250\)/);
   assert.match(text(profile), /Peak VP: 12; peak loot: 500/);
   assert.match(text(profile), /PvP Units Owned/);
-  assert.match(text(profile), /Approximation: peak VP reported this UTC month/);
+  assert.doesNotMatch(text(profile), /Approximation: peak VP reported this UTC month/);
   copy.leaderboards.monthlyOwners.entries[1].score = -1;
   assert.throws(() => validateData(copy));
 });

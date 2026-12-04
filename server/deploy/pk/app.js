@@ -146,7 +146,6 @@ function renderProfile(content, data, player) {
     const rank = board.entries === null ? 'Unavailable' : entry ? `#${entry.rank}${entry.score === undefined ? '' : ` (score: ${display(entry.score)})`}` : 'Unranked';
     definition(details, `${title} (${board.period})`, rank);
     if (entry && entry.peakVictoryPoints !== undefined && entry.peakLoot !== undefined) definition(details, `${title} inputs`, `Peak VP: ${display(entry.peakVictoryPoints)}; peak loot: ${display(entry.peakLoot)}`);
-    if (board.method) definition(details, `${title} method`, board.method);
   }
   for (const [label, key] of [['Skill Rating', 'skillRating'], ['Top Unit', 'topUnit'], ['Victory Points (VP)', 'victoryPoints'], ['Lab Level', 'labLevel'], ['Loot', 'loot'], ['Units in Last Save', 'unitCount'], ['Unit Level in Last Save', 'unitLevel'], ['Stats Source', 'statsSource'], ['Save Uploaded At', 'saveUploadedAt'], ['PvP Units Owned', 'pvpUnitsOwned'], ['PvP Wins', 'pvpWins'], ['PvP Losses', 'pvpLosses'], ['My Throne Room', 'throneRoom'], ['My Vault', 'vault'], ['My Quote', 'quote']]) {
     definition(details, label, display(player[key]));

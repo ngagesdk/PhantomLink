@@ -1074,6 +1074,13 @@ static int pk_timestamp(long seconds, char *out, size_t cap)
     return tm && strftime(out, cap, "%Y-%m-%dT%H:%M:%SZ", tm) != 0;
 }
 
+/* Only players whose Arena account exists are published; with no accounts
+ * loaded (e.g. unreadable file) nothing is hidden. Game records are kept. */
+static int pk_listed(gcs_native *n, const char *name)
+{
+    return gcs_accounts_count(n->acc) == 0 || gcs_accounts_exists(n->acc, name, NULL);
+}
+
 typedef struct
 {
     const char *name;
@@ -1103,7 +1110,7 @@ static int pk_rank_board(gcs_native *n, sbuf *b, int board, int month)
             free(entries);
             return -1;
         }
-        if (!p.has_stats || (board == 1 && (p.ranking_month != month || !p.has_monthly_loot))) {
+        if (!pk_listed(n, p.name) || !p.has_stats || (board == 1 && (p.ranking_month != month || !p.has_monthly_loot))) {
             continue;
         }
         entries[used].name = p.name;
@@ -1143,7 +1150,7 @@ static int pk_json(gcs_native *n, sbuf *b)
 {
     static const char *const results[] = { "", "Sold", "No sale", "Won", "Refunded" };
     char stamp[32];
-    int i, j, year, month, count = gcs_pk_profile_count(n->pk);
+    int i, j, listed, year, month, count = gcs_pk_profile_count(n->pk);
     if (!pk_timestamp((long)time(NULL), stamp, sizeof(stamp)) ||
         sscanf(stamp, "%4d-%2d", &year, &month) != 2) {
         return -1;
@@ -1168,12 +1175,15 @@ static int pk_json(gcs_native *n, sbuf *b)
         return -1;
     }
     sb_str(b, "}},\"players\":[");
-    for (i = 0; i < count; i++) {
+    for (i = 0, listed = 0; i < count; i++) {
         gcs_pk_profile p;
         if (gcs_pk_profile_get(n->pk, i, &p) != 0) {
             return -1;
         }
-        if (i) {
+        if (!pk_listed(n, p.name)) {
+            continue;
+        }
+        if (listed++) {
             sb_str(b, ",");
         }
         sb_str(b, "{\"id\":");
