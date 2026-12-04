@@ -71,7 +71,8 @@ void gcs_native_destroy(gcs_native *n);
  *  built-in placeholder. NULL or "": placeholders only. */
 void gcs_native_set_www_root(gcs_native *n, const char *dir);
 /** Enable the Pocket Kingdom website and public JSON under /pocket-kingdom/
- *  using assets from dir; NULL or empty disables it. */
+ *  using assets from dir and writing generated data.json there; NULL or empty
+ *  disables it. */
 void gcs_native_set_pk_web_root(gcs_native *n, const char *dir);
 
 /** A GCN message from a registered peer (key: the core's peer). */

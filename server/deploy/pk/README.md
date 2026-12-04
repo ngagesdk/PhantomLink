@@ -1,23 +1,25 @@
 # Pocket Kingdom leaderboard website
 
-The game server serves this HTML5 site and its Phantom Kingdom logo. The web-sized
-`kingdom-logo-web.png` is optimized from `logo.png` to fit the server's 64 KiB
-asset limit. On each request to `/pocket-kingdom/data.json`, the server generates
-JSON from its live Pocket Kingdom state, writes the snapshot to `data.json` in the
-configured `pk_web_root`, and returns it. The configured directory must be
-writable by the server. No separate website process or Python script is needed.
-The bundled `data.json` is a **fictional test fixture** and is replaced by the
-first successful live JSON request.
+The game server can serve this HTML5 site and its Phantom Kingdom logo. The
+web-sized `kingdom-logo-web.png` is optimized from `logo.png` to fit the server's
+64 KiB asset limit. At startup and after Pocket Kingdom updates, the server
+writes a fresh `data.json` from its live state into `pk_web_root`. An external
+web server can serve this directory as its document root. Requests to
+`/pocket-kingdom/data.json` also regenerate and return the snapshot. The
+configured directory must be writable by the game server and readable by the
+web server. No separate data-generation script is needed. The bundled
+`data.json` is a **fictional test fixture** and is replaced by the first
+successful live generation.
 
 ## Deployment
 
 Copy this directory to a location readable and writable by the game server and
 configure its path with `pk_web_root` (or `--pk_web_root=DIR`). The default is
-empty, which disables the site and JSON endpoint. Each request to the JSON
-endpoint regenerates and writes `data.json` into this directory. Configure
-`pk_data` to persist
-kingdoms and auction history across restarts. Enable the direct Arena HTTP
-listener with `direct=1`, and choose `direct_bind` and `direct_http_port` as
+empty, which disables the site and JSON endpoint. The game server creates or
+refreshes `data.json` in this directory at startup and after Pocket Kingdom
+updates. Configure `pk_data` to persist kingdoms and auction history
+across restarts. Enable the direct Arena HTTP listener with `direct=1`, and
+choose `direct_bind` and `direct_http_port` as
 appropriate. For example, with a loopback listener on port 8000, open
 `http://127.0.0.1:8000/pocket-kingdom/`. The site is also available through
 Arena's existing HTTP transport. Asset and data URLs are limited to the site

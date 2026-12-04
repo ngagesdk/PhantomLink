@@ -155,10 +155,13 @@ struct gcs_native
     gc_u32 push_ctr;                /* ids of roster pushes */
     gc_u32 xmpp_ctr;                /* SegaChat logins */
     char www[256];                  /* device pages folder, "" none */
-    char pk_web[256];               /* website assets, "" disabled */
+    char pk_web[256];               /* website assets and data.json output, "" disabled */
     gc_u32 now;
     gcs_native_stats st;
 };
+
+static int pk_web_refresh(gcs_native *n);
+static void pk_state_changed(void *ctx);
 
 /* ---- logging ---- */
 
@@ -998,8 +1001,11 @@ void gcs_native_set_pk_web_root(gcs_native *n, const char *dir)
 {
     struct stat st;
     copy_str(n->pk_web, dir ? dir : "", sizeof(n->pk_web));
-    if (n->pk_web[0] && (stat(n->pk_web, &st) != 0 || !S_ISDIR(st.st_mode))) {
-        LOG_W("http: Pocket Kingdom website directory %s is not readable", n->pk_web);
+    if (n->pk_web[0]) {
+        if (stat(n->pk_web, &st) != 0 || !S_ISDIR(st.st_mode)) {
+            LOG_W("http: Pocket Kingdom website directory %s is not readable", n->pk_web);
+        }
+        pk_web_refresh(n);
     }
 }
 
@@ -1235,9 +1241,13 @@ static int pk_json_write(gcs_native *n, const char *data, size_t len)
                             root_len && n->pk_web[root_len - 1] != '/' && n->pk_web[root_len - 1] != '\\' ? "/" : "");
     FILE *f;
     int failed;
-    if (path_len < 0 || (size_t)path_len >= sizeof(path) ||
-        snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= (int)sizeof(tmp)) {
+    if (path_len < 0 || (size_t)path_len >= sizeof(path)) {
         LOG_W("http: Pocket Kingdom JSON output path is too long");
+        return -1;
+    }
+    path_len = snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    if (path_len < 0 || (size_t)path_len >= sizeof(tmp)) {
+        LOG_W("http: Pocket Kingdom JSON temporary output path is too long");
         return -1;
     }
     f = fopen(tmp, "wb");
@@ -1261,6 +1271,29 @@ static int pk_json_write(gcs_native *n, const char *data, size_t len)
         return -1;
     }
     return 0;
+}
+
+static int pk_web_refresh(gcs_native *n)
+{
+    sbuf b;
+    int result;
+    if (!n->pk_web[0]) {
+        return 0;
+    }
+    memset(&b, 0, sizeof(b));
+    if (pk_json(n, &b) != 0) {
+        LOG_W("http: unable to generate Pocket Kingdom JSON snapshot");
+        free(b.d);
+        return -1;
+    }
+    result = pk_json_write(n, b.d, b.len);
+    free(b.d);
+    return result;
+}
+
+static void pk_state_changed(void *ctx)
+{
+    pk_web_refresh((gcs_native *)ctx);
 }
 
 static void pk_web_answer(gcs_native *n, conn *c, const char *path, int is_get)
@@ -2837,6 +2870,7 @@ gcs_native *gcs_native_create(const gcs_native_io *io, void *ctx, const char *ac
         free(n);
         return NULL;
     }
+    gcs_pk_set_changed(n->pk, pk_state_changed, n);
     gcs_snap_add_game(n->snap, gcs_rifts_game(n->rifts));
     gcs_snap_add_game(n->snap, gcs_pk_game(n->pk));
     gcs_snap_add_game(n->snap, gcs_wwp_game());

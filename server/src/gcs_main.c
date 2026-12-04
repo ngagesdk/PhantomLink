@@ -990,7 +990,7 @@ static void usage(const char *argv0)
            "  --scores_data=PATH   Arena leaderboards and skill points over SegaChat (Ashen, Worms World Party; empty: not kept)\n"
            "  --pk_data=PATH       Pocket Kingdom kingdoms and Global Auction (empty: not kept)\n"
            "  --www_root=DIR       Arena device pages: news, support, lists (empty: placeholders)\n"
-           "  --pk_web_root=DIR    Pocket Kingdom website assets (empty: disabled)\n"
+           "  --pk_web_root=DIR    Pocket Kingdom site assets and data.json output (empty: disabled)\n"
            "  --roster_data=PATH   SegaChat friends, friend requests and offline messages (empty: not kept)\n"
            "  --tournaments=PATH   tournament list for the Arena Play menu (see docs/ARENA.md)\n"
            "  --tournament_data=PATH tournament standings and activities (empty: not kept)\n"

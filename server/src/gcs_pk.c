@@ -92,6 +92,8 @@ struct gcs_pk
     gcs_snap_game game;
     void (*out)(void *ctx, gc_u32 uid, const gc_u8 *d, size_t n);
     void *out_ctx;
+    void (*changed)(void *ctx);
+    void *changed_ctx;
     long fixed_time;
 
     player pl[GCSS_MAX_SESSIONS];
@@ -249,12 +251,18 @@ static void save(gcs_pk *p)
     FILE *f;
     int i;
     if (!p->file[0]) {
+        if (p->changed) {
+            p->changed(p->changed_ctx);
+        }
         return;
     }
     snprintf(tmp, sizeof(tmp), "%s.tmp", p->file);
     f = fopen(tmp, "w");
     if (!f) {
         LOG_E("cannot write %s", tmp);
+        if (p->changed) {
+            p->changed(p->changed_ctx);
+        }
         return;
     }
     fprintf(f, "N\t%lu\n", (unsigned long)p->next_id);
@@ -307,11 +315,17 @@ static void save(gcs_pk *p)
     if (fclose(f) != 0) {
         LOG_E("cannot write %s", tmp);
         remove(tmp);
+        if (p->changed) {
+            p->changed(p->changed_ctx);
+        }
         return;
     }
     remove(p->file); /* rename does not replace on Windows */
     if (rename(tmp, p->file) != 0) {
         LOG_E("cannot rename %s to %s", tmp, p->file);
+    }
+    if (p->changed) {
+        p->changed(p->changed_ctx);
     }
 }
 
@@ -1284,6 +1298,12 @@ void gcs_pk_destroy(gcs_pk *p)
 const gcs_snap_game *gcs_pk_game(gcs_pk *p)
 {
     return p ? &p->game : NULL;
+}
+
+void gcs_pk_set_changed(gcs_pk *p, void (*fn)(void *ctx), void *ctx)
+{
+    p->changed = fn;
+    p->changed_ctx = ctx;
 }
 
 void gcs_pk_set_output(gcs_pk *p, void (*fn)(void *ctx, gc_u32 uid, const gc_u8 *d, size_t n), void *ctx)

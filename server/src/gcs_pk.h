@@ -92,6 +92,8 @@ void gcs_pk_destroy(gcs_pk *p);
 
 /** The game server to attach with gcs_snap_add_game(). */
 const gcs_snap_game *gcs_pk_game(gcs_pk *p);
+/** Call fn after a Pocket Kingdom mutation has been handled. */
+void gcs_pk_set_changed(gcs_pk *p, void (*fn)(void *ctx), void *ctx);
 
 /** Tests: send answers through fn instead of gcs_snap_send_game_data(). */
 void gcs_pk_set_output(gcs_pk *p, void (*fn)(void *ctx, gc_u32 uid, const gc_u8 *d, size_t n), void *ctx);

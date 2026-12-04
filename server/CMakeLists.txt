@@ -75,9 +75,9 @@ endif()
 target_link_options(gamecommsd PRIVATE ${GCS_HARDEN_LD})
 
 install(TARGETS gamecommsd RUNTIME DESTINATION bin)
-install(FILES deploy/pocket-kingdom/index.html deploy/pocket-kingdom/app.js
-              deploy/pocket-kingdom/style.css deploy/pocket-kingdom/kingdom-logo-web.png
-              deploy/pocket-kingdom/README.md
+install(FILES deploy/pk/index.html deploy/pk/app.js
+              deploy/pk/style.css deploy/pk/kingdom-logo-web.png
+              deploy/pk/README.md
         DESTINATION share/gamecomms/pocket-kingdom)
 
 option(GCS_BUILD_TESTS "Build server unit tests" ON)

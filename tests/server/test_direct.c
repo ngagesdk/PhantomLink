@@ -270,6 +270,17 @@ static void test_direct(void)
         r = get_page(&socks[0], "/pocket-kingdom/data.json");
         CHECK(strstr(r, "404 Not Found") != NULL);
         gcs_native_set_pk_web_root(native, PK_WEB_DIR);
+        {
+            char generated[60001];
+            FILE *file = fopen(PK_WEB_DIR "/data.json", "rb");
+            size_t len = file ? fread(generated, 1, sizeof(generated) - 1, file) : 0;
+            CHECK(file != NULL && len > 0);
+            if (file) {
+                fclose(file);
+            }
+            generated[len] = 0;
+            CHECK(strstr(generated, "\"players\":[]"));
+        }
         r = get_page(&socks[0], "/pocket-kingdom/kingdom-logo-web.png");
         {
             char logo[65536];
@@ -290,8 +301,30 @@ static void test_direct(void)
         msg[10] = 1;
         msg[11] = 84; /* 340 loot */
         game->data(game->ctx, NULL, 77, msg, sizeof(msg));
+        {
+            char generated[60001];
+            FILE *file = fopen(PK_WEB_DIR "/data.json", "rb");
+            size_t len = file ? fread(generated, 1, sizeof(generated) - 1, file) : 0;
+            CHECK(file != NULL && len > 0);
+            if (file) {
+                fclose(file);
+            }
+            generated[len] = 0;
+            CHECK(strstr(generated, "\"loot\":340") && strstr(generated, "\"victoryPoints\":12"));
+        }
         r = get_page(&socks[0], "/pocket-kingdom/data.json?fresh=1");
         CHECK(strstr(r, "200 OK") && strstr(r, "application/json") && strstr(r, "Cache-Control: no-store"));
+        {
+            char generated[65536];
+            FILE *file = fopen(PK_WEB_DIR "/data.json", "rb");
+            size_t len = file ? fread(generated, 1, sizeof(generated), file) : 0;
+            const char *body = strstr(r, "\r\n\r\n");
+            CHECK(file != NULL && len > 0);
+            if (file) {
+                fclose(file);
+            }
+            CHECK(body && socks[0].len - (size_t)(body + 4 - r) == len && !memcmp(body + 4, generated, len));
+        }
         CHECK(strstr(r, "\"id\":\"a\\\"b\"") && strstr(r, "\"name\":\"A\\\"B\""));
         CHECK(strstr(r, "\"loot\":340") && strstr(r, "\"victoryPoints\":12"));
         CHECK(strstr(r, "\"recentAuctions\":null") && strstr(r, "PvP and unit counts unavailable"));
