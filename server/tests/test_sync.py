@@ -80,11 +80,19 @@ def stop(proc):
     assert proc.returncode == 0, proc.returncode
 
 
-def save_archive(vp, loot, units, level, compression):
+def utf16_name(text, size):
+    return (text.encode("utf-16-le") + b"\x1b\0").ljust(size, b"\0")
+
+
+def save_archive(vp, loot, area, top_type, compression):
     save = bytearray(0x2958)
-    save[0], save[3] = units, level
+    save[7] = area
     save[9:12] = vp.to_bytes(3, "big")
     save[12:15] = loot.to_bytes(3, "big")
+    for slot in range(50):
+        save[0x34 + slot * 0x20] = 0xff
+    save[0x34], save[0x34 + 14] = 1, 5
+    save[0x34 + 0x20], save[0x34 + 0x20 + 14] = top_type, 9
     save[-4:] = zlib.crc32(save[:-4]).to_bytes(4, "little")
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w", compression=compression) as z:
@@ -205,35 +213,39 @@ def main():
         pk_data = ROOT / "pk.dat"
         pk_data.write_text("N\t1\nK\tAlice\t-1\t00000000\t70\t36220\t0\t" + "00" * 112 + "\n" +
                            "K\tGhost\t-1\t00000000\t9\t9\t0\t" + "00" * 112 + "\n")
-        alice.write_bytes((1).to_bytes(8, "big") + save_archive(200, 149460, 12, 8, zipfile.ZIP_STORED))
-        options = ["--pk_web_root=" + str(web), "--pk_data=" + str(pk_data)]
+        alice.write_bytes((1).to_bytes(8, "big") + save_archive(200, 149460, 2, 2, zipfile.ZIP_STORED))
+        game_data = ROOT / "game"
+        game_data.mkdir()
+        (game_data / "unit.dat").write_bytes(b"".join(utf16_name(n, 0xa0) for n in ("Alpha", "Beta", "Gamma", "Delta")))
+        (game_data / "area.dat").write_bytes(b"".join(utf16_name("Area %d" % (i // 5) if i % 5 == 0 else "x", 48) for i in range(15)))
+        options = ["--pk_web_root=" + str(web), "--pk_data=" + str(pk_data), "--pk_game_data=" + str(game_data)]
         proc = start(p, bridge, accounts, directory, options)
-        def player(source=None):
+        def player(loot=None):
             for _ in range(100):  # startup replay can finish after the port opens
                 try:
                     snapshot = json.loads((web / "data.json").read_text())
                     entry = next(x for x in snapshot["players"] if x["name"] == "Alice")
-                    if source is None or entry["statsSource"] == source:
+                    if loot is None or entry["loot"] == loot:
                         return entry, snapshot
                 except (OSError, ValueError, StopIteration):
                     pass
                 time.sleep(.05)
             raise AssertionError("expected data.json state not published")
-        entry, snapshot = player("synced-save")
+        entry, snapshot = player(149460)
         assert all(x["name"] != "Ghost" for x in snapshot["players"])
-        assert (entry["victoryPoints"], entry["loot"], entry["unitCount"], entry["unitLevel"], entry["statsSource"]) == (200, 149460, 12, 8, "synced-save")
-        assert entry["saveUploadedAt"] and snapshot["leaderboards"]["allTimeOwners"]["entries"][0]["peakLoot"] == 149460
-        new_save = save_archive(205, 152950, 13, 9, zipfile.ZIP_DEFLATED)
+        assert (entry["victoryPoints"], entry["loot"], entry["topUnit"], entry["location"]) == (200, 149460, "Gamma", "Area 2")
+        assert snapshot["leaderboards"]["allTimeOwners"]["entries"][0]["peakLoot"] == 149460
+        new_save = save_archive(205, 152950, 1, 3, zipfile.ZIP_DEFLATED)
         assert request(p, "PUT", body=new_save, headers={"If-Match": '"1"'})[0] == 200
-        entry, _ = player()
-        assert (entry["victoryPoints"], entry["loot"], entry["unitCount"]) == (205, 152950, 13)
+        entry, _ = player(152950)
+        assert (entry["victoryPoints"], entry["topUnit"], entry["location"]) == (205, "Delta", "Area 1")
         assert request(p, "PUT", body=b"invalid", headers={"If-Match": '"2"'})[0] == 200
         entry, _ = player()
         assert (entry["victoryPoints"], entry["loot"]) == (205, 152950)
         stop(proc)
         (web / "data.json").unlink()
         proc = start(p, bridge, accounts, directory, options)
-        entry, _ = player("game-summary")
+        entry, _ = player(36220)
         assert (entry["victoryPoints"], entry["loot"]) == (70, 36220)
         stop(proc)
         proc = None

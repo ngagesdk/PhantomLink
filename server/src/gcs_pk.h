@@ -61,6 +61,7 @@ extern "C" {
 typedef struct gcs_pk gcs_pk;
 
 #define GCSP_HISTORY_MAX 5
+#define GCSP_TEXT_MAX    79 /* longest top unit or location name in bytes */
 
 typedef struct
 {
@@ -75,8 +76,7 @@ typedef struct
     const char *name;
     int has_summary;
     int has_stats, stats_from_save, has_save;
-    unsigned unit_count, unit_level;
-    long save_modified;
+    const char *top_unit, *location; /* from the last save; "" when unknown */
     gc_u32 vp, loot, peak_vp, peak_loot, monthly_vp, monthly_loot;
     int has_monthly_loot;
     int ranking_month; /* UTC YYYYMM, zero if no monthly observation */
@@ -91,7 +91,7 @@ int gcs_pk_profile_get(const gcs_pk *p, int index, gcs_pk_profile *out);
 
 /** Use a validated synced-save snapshot for the website, without changing game state. */
 int gcs_pk_set_save_snapshot(gcs_pk *p, const char *name, gc_u32 vp, gc_u32 loot,
-                             unsigned unit_count, unsigned unit_level, long modified);
+                             const char *top_unit, const char *location, long modified);
 
 /** file: where the game data is kept (NULL or "": memory only). */
 gcs_pk *gcs_pk_create(const char *file, void (*log)(void *ctx, int level, const char *line), void *ctx);

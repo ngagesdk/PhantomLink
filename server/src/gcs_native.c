@@ -1190,7 +1190,19 @@ static int pk_json(gcs_native *n, sbuf *b)
         pk_json_string(b, p.name, 1);
         sb_str(b, ",\"name\":");
         pk_json_string(b, p.name, 0);
-        sb_str(b, ",\"topUnit\":null,\"loot\":");
+        sb_str(b, ",\"topUnit\":");
+        if (p.top_unit && p.top_unit[0]) {
+            pk_json_quote(b, p.top_unit);
+        } else {
+            sb_str(b, "null");
+        }
+        sb_str(b, ",\"location\":");
+        if (p.location && p.location[0]) {
+            pk_json_quote(b, p.location);
+        } else {
+            sb_str(b, "null");
+        }
+        sb_str(b, ",\"loot\":");
         if (p.has_stats) {
             sb_fmt(b, "%lu", (unsigned long)p.loot);
         } else {
@@ -1199,26 +1211,6 @@ static int pk_json(gcs_native *n, sbuf *b)
         sb_str(b, ",\"victoryPoints\":");
         if (p.has_stats) {
             sb_fmt(b, "%lu", (unsigned long)p.vp);
-        } else {
-            sb_str(b, "null");
-        }
-        sb_str(b, ",\"statsSource\":");
-        sb_str(b, p.has_stats ? (p.stats_from_save ? "\"synced-save\"" : "\"game-summary\"") : "null");
-        sb_str(b, ",\"saveUploadedAt\":");
-        if (p.has_save && pk_timestamp(p.save_modified, stamp, sizeof(stamp))) {
-            sb_fmt(b, "\"%s\"", stamp);
-        } else {
-            sb_str(b, "null");
-        }
-        sb_str(b, ",\"unitCount\":");
-        if (p.has_save) {
-            sb_fmt(b, "%u", p.unit_count);
-        } else {
-            sb_str(b, "null");
-        }
-        sb_str(b, ",\"unitLevel\":");
-        if (p.has_save) {
-            sb_fmt(b, "%u", p.unit_level);
         } else {
             sb_str(b, "null");
         }

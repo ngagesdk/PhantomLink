@@ -199,16 +199,90 @@ static void sync_log(void *ctx, int level, const char *line)
 }
 
 #ifndef _WIN32
+typedef char pk_name[GCSP_TEXT_MAX + 1];
+static pk_name *g_unit_names, *g_area_names;
+static size_t g_unit_name_count, g_area_name_count;
+
+/* Names of a game data file: records of `record` bytes, every `step`-th one
+ * starts with a 24 unit UTF-16LE name ended by 0 or 0x1b. */
+static void load_pk_names(const char *dir, const char *file, size_t record, size_t step, pk_name **names, size_t *count)
+{
+    char path[512];
+    unsigned char *data;
+    long size;
+    size_t i, n;
+    FILE *f;
+    if (snprintf(path, sizeof(path), "%s/%s", dir, file) >= (int)sizeof(path) || !(f = fopen(path, "rb"))) {
+        logmsg(1, "pk: cannot open %s/%s; names stay unavailable", dir, file);
+        return;
+    }
+    if (fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) <= 0 || size > 1024 * 1024 || fseek(f, 0, SEEK_SET) != 0 ||
+        !(data = (unsigned char *)malloc((size_t)size))) {
+        fclose(f);
+        return;
+    }
+    if (fread(data, 1, (size_t)size, f) != (size_t)size) {
+        fclose(f);
+        free(data);
+        return;
+    }
+    fclose(f);
+    for (n = 0; (n * step + 1) * record <= (size_t)size; n++) {
+    }
+    *names = (pk_name *)calloc(n ? n : 1, sizeof(**names));
+    if (!*names) {
+        free(data);
+        return;
+    }
+    *count = n;
+    for (i = 0; i < n; i++) {
+        const unsigned char *src = data + i * step * record;
+        size_t j, len = 0;
+        for (j = 0; j < 24; j++) {
+            unsigned c = src[2 * j] | (src[2 * j + 1] << 8);
+            if (c == 0 || c == 0x1b) {
+                break;
+            }
+            if (c >= 0xd800 && c < 0xe000) {
+                c = '?';
+            }
+            if (c < 0x80) {
+                (*names)[i][len++] = (char)c;
+            } else if (c < 0x800) {
+                (*names)[i][len++] = (char)(0xc0 | (c >> 6));
+                (*names)[i][len++] = (char)(0x80 | (c & 0x3f));
+            } else {
+                (*names)[i][len++] = (char)(0xe0 | (c >> 12));
+                (*names)[i][len++] = (char)(0x80 | ((c >> 6) & 0x3f));
+                (*names)[i][len++] = (char)(0x80 | (c & 0x3f));
+            }
+        }
+    }
+    free(data);
+}
+
 static void sync_save_snapshot(void *ctx, const char *account, const unsigned char *data, size_t len, long modified)
 {
     gcs_pk_save save;
+    const char *top_unit = NULL, *location = NULL;
+    int best = -1, i;
     gcs_pk_save_result result = gcs_pk_save_parse(data, len, &save);
     if (result != GCS_PK_SAVE_OK) {
         logmsg(1, "pk: synced save for '%s' ignored (format or validation error %d)", account, (int)result);
         return;
     }
-    if (gcs_pk_set_save_snapshot((gcs_pk *)ctx, account, save.vp, save.loot,
-                                 save.unit_count, save.unit_level, modified) != 0) {
+    for (i = 0; i < GCS_PK_SAVE_UNIT_SLOTS; i++) {
+        if (save.units[i].type < g_unit_name_count && (best < 0 || save.units[i].rank > save.units[best].rank)) {
+            best = i;
+        }
+    }
+    if (best >= 0) {
+        top_unit = g_unit_names[save.units[best].type];
+    }
+    if (save.current_area < g_area_name_count) {
+        location = g_area_names[save.current_area];
+    }
+    if (gcs_pk_set_save_snapshot((gcs_pk *)ctx, account, save.vp, save.loot, top_unit, location, modified) != 0) {
         logmsg(1, "pk: cannot use synced save for '%s' (invalid account name, timestamp or allocation failure)", account);
     }
 }
@@ -797,7 +871,8 @@ typedef struct
     int status_interval;
     int sync_port;
     char sync_dir[256];
-    int direct; /* direct Arena clients (GPRS) */
+    char pk_game_data[256]; /* directory with the game's unit.dat and area.dat */
+    int direct;             /* direct Arena clients (GPRS) */
     char direct_bind[64];
     int direct_http_port; /* 0: off */
     int direct_xmpp_port;
@@ -905,6 +980,9 @@ static int set_option(app_cfg *a, const char *key, const char *val)
     if (!strcmp(key, "habbo_data")) {
         return set_str(a->core.habbo_data, sizeof(a->core.habbo_data), val) ? 1 : -1;
     }
+    if (!strcmp(key, "pk_game_data")) {
+        return set_str(a->pk_game_data, sizeof(a->pk_game_data), val) ? 1 : -1;
+    }
     if (!strcmp(key, "pk_data")) {
         return set_str(a->core.pk_data, sizeof(a->core.pk_data), val) ? 1 : -1;
     }
@@ -1009,6 +1087,7 @@ static void usage(const char *argv0)
            "  --habbo_data=PATH    Habbo Islands: Habbo Console friends and messages (empty: not kept)\n"
            "  --scores_data=PATH   Arena leaderboards and skill points over SegaChat (Ashen, Worms World Party; empty: not kept)\n"
            "  --pk_data=PATH       Pocket Kingdom kingdoms and Global Auction (empty: not kept)\n"
+           "  --pk_game_data=DIR   Pocket Kingdom unit.dat and area.dat, to name top unit and location (empty: not shown)\n"
            "  --www_root=DIR       Arena device pages: news, support, lists (empty: placeholders)\n"
            "  --pk_web_root=DIR    Pocket Kingdom site assets and data.json output (empty: disabled)\n"
            "  --roster_data=PATH   SegaChat friends, friend requests and offline messages (empty: not kept)\n"
@@ -1179,6 +1258,10 @@ int main(int argc, char *argv[])
             return 1;
         }
 #ifndef _WIN32
+        if (a.pk_game_data[0]) {
+            load_pk_names(a.pk_game_data, "unit.dat", 0xa0, 1, &g_unit_names, &g_unit_name_count);
+            load_pk_names(a.pk_game_data, "area.dat", 48, 5, &g_area_names, &g_area_name_count);
+        }
         gcs_sync_set_save_listener(sync, sync_save_snapshot, gcs_native_pk(gcs_core_native(g_core)));
 #endif
         logmsg(2, "save sync listening on 127.0.0.1:%d", a.sync_port);

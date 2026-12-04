@@ -44,7 +44,7 @@ typedef struct
     char name[NAMESZ];
     int summary_after_save;
     gc_u32 vp, loot;
-    unsigned unit_count, unit_level;
+    char top_unit[GCSP_TEXT_MAX + 1], location[GCSP_TEXT_MAX + 1];
     long modified;
 } save_snapshot;
 
@@ -1406,9 +1406,8 @@ int gcs_pk_profile_get(const gcs_pk *p, int index, gcs_pk_profile *out)
         time_t t = (time_t)snapshot->modified;
         struct tm *utc = gmtime(&t);
         int month = utc ? (utc->tm_year + 1900) * 100 + utc->tm_mon + 1 : 0;
-        out->save_modified = snapshot->modified;
-        out->unit_count = snapshot->unit_count;
-        out->unit_level = snapshot->unit_level;
+        out->top_unit = snapshot->top_unit;
+        out->location = snapshot->location;
         if (out->stats_from_save) {
             out->vp = snapshot->vp;
             out->loot = snapshot->loot;
@@ -1438,10 +1437,10 @@ int gcs_pk_profile_get(const gcs_pk *p, int index, gcs_pk_profile *out)
 }
 
 int gcs_pk_set_save_snapshot(gcs_pk *p, const char *name, gc_u32 vp, gc_u32 loot,
-                             unsigned unit_count, unsigned unit_level, long modified)
+                             const char *top_unit, const char *location, long modified)
 {
     save_snapshot *snapshot;
-    if (!p || !name || !name[0] || strlen(name) > GCSP_MAX_NAME || unit_count > 50 || modified <= 0) {
+    if (!p || !name || !name[0] || strlen(name) > GCSP_MAX_NAME || modified <= 0) {
         return -1;
     }
     snapshot = snapshot_by_name(p, name);
@@ -1456,8 +1455,8 @@ int gcs_pk_set_save_snapshot(gcs_pk *p, const char *name, gc_u32 vp, gc_u32 loot
     snapshot->summary_after_save = 0;
     snapshot->vp = vp;
     snapshot->loot = loot;
-    snapshot->unit_count = unit_count;
-    snapshot->unit_level = unit_level;
+    snprintf(snapshot->top_unit, sizeof(snapshot->top_unit), "%s", top_unit ? top_unit : "");
+    snprintf(snapshot->location, sizeof(snapshot->location), "%s", location ? location : "");
     snapshot->modified = modified;
     if (p->changed) {
         p->changed(p->changed_ctx);

@@ -53,13 +53,13 @@ recreate the original site's complete data collection or functionality.
 POSIX server builds require zlib development headers and library. When save sync
 is enabled, the server also reads validated plain PhantomKingdom `save.dat`
 files from the account's synced ZIP at startup and after a successful
-upload. This publishes VP, loot, total unit count and the game's aggregate unit
-level; these are save snapshots, not guaranteed current values or PvP counts.
-`saveUploadedAt` is the archive's server-side modification time, not when the
-player saved. `statsSource` identifies whether VP and loot come from a synced
-save or game summary. At startup a usable save takes precedence over an existing
+upload. This publishes VP, loot, the top unit (highest rank) and the current
+location; these are save snapshots, not guaranteed current values or PvP counts.
+Unit and area names are not in the save, so set `pk_game_data` to a directory
+holding the game's `unit.dat` and `area.dat` (not shipped here); without it
+top unit and location stay unavailable. At startup a usable save takes precedence over an existing
 summary because old summaries have no reliable timestamp; afterward the most
-recently received supported save or game summary wins. Unit values always come
+recently received supported save or game summary wins. Unit and location values always come
 from the last usable save. Unsupported encrypted phone saves, invalid archives,
 and saves with invalid checksums are ignored and logged. Sync is optional and
 original N-Gage protocol and game state are unchanged. Only derived statistics
