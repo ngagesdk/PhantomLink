@@ -425,6 +425,9 @@ engine through JNI. Build, settings, release and Google Play: see
 
 ### Linux and macOS
 
+The server and POSIX host tests require zlib development headers and library
+(`zlib1g-dev` on Debian and Ubuntu).
+
 ```sh
 cmake -S server -B build/server -DCMAKE_BUILD_TYPE=Release
 cmake --build build/server
