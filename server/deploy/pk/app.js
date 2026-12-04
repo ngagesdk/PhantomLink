@@ -39,7 +39,7 @@ function validateData(data) {
     requireValue(board && text(board.period) && (board.method === undefined || text(board.method)) && (board.entries === null || Array.isArray(board.entries)), `Invalid leaderboard: ${key}.`);
     const seen = new Set();
     for (const entry of board.entries || []) {
-      requireValue(entry && players.has(entry.playerId) && !seen.has(entry.playerId) && Number.isSafeInteger(entry.rank) && entry.rank > 0, `Invalid entry in ${key}.`);
+      requireValue(entry && players.has(entry.playerId) && !seen.has(entry.playerId) && Number.isSafeInteger(entry.rank) && entry.rank > 0 && (entry.value === undefined || (Number.isSafeInteger(entry.value) && entry.value >= 0)), `Invalid entry in ${key}.`);
       seen.add(entry.playerId);
     }
   }
@@ -53,7 +53,7 @@ function element(tag, value) {
 }
 
 function display(value) {
-  if (value === null || value === undefined || value === '') return 'Unavailable';
+  if (value === null || value === undefined || value === '') return '-';
   return typeof value === 'number' ? value.toLocaleString('en-US') : value;
 }
 
@@ -136,10 +136,9 @@ function renderProfile(content, data, player) {
   for (const [key, title] of BOARDS) {
     const board = data.leaderboards[key];
     const entry = board.entries && board.entries.find(item => item.playerId === player.id);
-    const rank = board.entries === null ? 'Unavailable' : entry ? `#${entry.rank}` : 'Unranked';
+    const unit = key === 'allTimeLooters' ? 'loot' : 'VP';
+    const rank = board.entries === null ? '-' : entry ? `#${entry.rank}${entry.value === undefined ? '' : ` (${display(entry.value)} ${unit})`}` : 'Unranked';
     definition(details, `${title} (${board.period})`, rank);
-    if (entry && entry.peakVictoryPoints !== undefined && entry.peakLoot !== undefined) definition(details, `${title} inputs`, `Peak VP: ${display(entry.peakVictoryPoints)}; peak loot: ${display(entry.peakLoot)}`);
-    if (entry && entry.peakVictoryPoints !== undefined && entry.peakLoot !== undefined) definition(details, `${title} inputs`, `Peak VP: ${display(entry.peakVictoryPoints)}; peak loot: ${display(entry.peakLoot)}`);
   }
   for (const [label, key] of [['Skill Rating', 'skillRating'], ['Top Unit', 'topUnit'], ['Victory Points (VP)', 'victoryPoints'], ['Lab Level', 'labLevel'], ['Loot', 'loot'], ['Location', 'location'], ['PvP Units Owned', 'pvpUnitsOwned'], ['PvP Wins', 'pvpWins'], ['PvP Losses', 'pvpLosses']]) {
     definition(details, label, display(player[key]));
@@ -157,7 +156,7 @@ function renderProfile(content, data, player) {
 
 function renderList(panel, values, format) {
   if (values === null) {
-    panel.append(element('p', 'Unavailable'));
+    panel.append(element('p', '-'));
   } else if (!values.length) {
     panel.append(element('p', 'None recorded.'));
   } else {

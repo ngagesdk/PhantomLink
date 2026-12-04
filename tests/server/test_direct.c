@@ -336,8 +336,8 @@ static void test_direct(void)
         CHECK(strstr(r, "\"loot\":340") && strstr(r, "\"victoryPoints\":12"));
         CHECK(strstr(r, "\"recentAuctions\":null") && strstr(r, "ties by peak loot"));
         CHECK(strstr(r, "\"pvpUnitsOwned\":null,\"pvpWins\":null,\"pvpLosses\":null"));
-        CHECK(strstr(r, "\"playerId\":\"a\\\"b\",\"rank\":1}"));
-        CHECK(strstr(strstr(r, "\"allTimeLooters\""), "\"playerId\":\"a\\\"b\",\"rank\":1}"));
+        CHECK(strstr(r, "\"playerId\":\"a\\\"b\",\"rank\":1,"));
+        CHECK(strstr(strstr(r, "\"allTimeLooters\""), "\"playerId\":\"a\\\"b\",\"rank\":1,"));
         CHECK(strstr(r, "\"quote\":null"));
         CHECK_EQ(gcs_accounts_set(gcs_native_accounts(native), "bOB", "quote", "Win \"fair\"\\now\nnext"), 0);
         game->joined(game->ctx, NULL, 78, "Bob");
@@ -372,14 +372,14 @@ static void test_direct(void)
         game->data(game->ctx, NULL, 78, msg, sizeof(msg));
         r = get_page(&socks[0], "/pocket-kingdom/data.json");
         CHECK(strstr(r, "\"loot\":50,\"victoryPoints\":1"));
-        CHECK(strstr(r, "\"playerId\":\"bob\",\"rank\":1}"));
-        CHECK(strstr(strstr(r, "\"allTimeLooters\""), "\"playerId\":\"bob\",\"rank\":1}"));
-        CHECK(strstr(r, "\"playerId\":\"a\\\"b\",\"rank\":2}"));
-        CHECK(strstr(r, "\"playerId\":\"carol\",\"rank\":2}"));
-        CHECK(strstr(r, "\"playerId\":\"dave\",\"rank\":4}"));
+        CHECK(strstr(r, "\"playerId\":\"bob\",\"rank\":1,"));
+        CHECK(strstr(strstr(r, "\"allTimeLooters\""), "\"playerId\":\"bob\",\"rank\":1,"));
+        CHECK(strstr(r, "\"playerId\":\"a\\\"b\",\"rank\":2,"));
+        CHECK(strstr(r, "\"playerId\":\"carol\",\"rank\":2,"));
+        CHECK(strstr(r, "\"playerId\":\"dave\",\"rank\":4,"));
         {
             const char *monthly = strstr(r, "\"monthlyOwners\"");
-            CHECK(monthly && strstr(monthly, "\"playerId\":\"bob\",\"rank\":1}"));
+            CHECK(monthly && strstr(monthly, "\"playerId\":\"bob\",\"rank\":1,"));
         }
         /* Dave's loot beats Bob on the loot-weighted board but not the owner board. */
         msg[7] = 3;
@@ -388,13 +388,13 @@ static void test_direct(void)
         msg[11] = 64; /* 1000000 loot */
         game->data(game->ctx, NULL, 80, msg, sizeof(msg));
         r = get_page(&socks[0], "/pocket-kingdom/data.json");
-        CHECK(strstr(r, "\"playerId\":\"dave\",\"rank\":4}"));
-        CHECK(strstr(strstr(r, "\"allTimeLooters\""), "\"playerId\":\"dave\",\"rank\":1}"));
+        CHECK(strstr(r, "\"playerId\":\"dave\",\"rank\":4,"));
+        CHECK(strstr(strstr(r, "\"allTimeLooters\""), "\"playerId\":\"dave\",\"rank\":1,"));
         memset(msg + 4, 255, 8);
         game->data(game->ctx, NULL, 80, msg, sizeof(msg));
         r = get_page(&socks[0], "/pocket-kingdom/data.json");
-        CHECK(strstr(r, "\"playerId\":\"dave\",\"rank\":1}"));
-        CHECK(strstr(strstr(r, "\"allTimeLooters\""), "\"playerId\":\"dave\",\"rank\":1}"));
+        CHECK(strstr(r, "\"playerId\":\"dave\",\"rank\":1,"));
+        CHECK(strstr(strstr(r, "\"allTimeLooters\""), "\"playerId\":\"dave\",\"rank\":1,"));
         r = get_page(&socks[0], "/pocket-kingdom/serve.py");
         CHECK(strstr(r, "404 Not Found") != NULL);
     }

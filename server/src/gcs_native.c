@@ -1135,7 +1135,7 @@ static int pk_rank_board(gcs_native *n, sbuf *b, int board, int month)
         }
         sb_str(b, "{\"playerId\":");
         pk_json_string(b, entries[i].name, 1);
-        sb_fmt(b, ",\"rank\":%d}", rank);
+        sb_fmt(b, ",\"rank\":%d,\"value\":%llu}", rank, (unsigned long long)entries[i].score);
         if (b->oom || b->len > 60000) {
             break;
         }

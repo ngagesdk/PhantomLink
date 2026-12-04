@@ -40,6 +40,10 @@ test('ranking methods are not displayed', () => {
   const profile = new Node('div');
   renderProfile(profile, copy, players.get('captain-example'));
   assert.match(text(profile), /#2/);
+  copy.leaderboards.monthlyOwners.entries[1].value = 1250;
+  const shown = new Node('div');
+  renderProfile(shown, copy, players.get('captain-example'));
+  assert.match(text(shown), /#2 \(1,250 VP\)/);
   assert.doesNotMatch(text(profile), /score|inputs/);
   assert.match(text(profile), /PvP Units Owned/);
   assert.doesNotMatch(text(profile), /Approximation: peak VP reported this UTC month/);
@@ -75,7 +79,7 @@ test('unknown and empty values remain distinct and omitted board entries are unr
   const unavailable = new Node('div');
   renderProfile(unavailable, data, players.get('sailor-example'));
   assert.match(text(unavailable), /Unranked/);
-  assert.match(text(unavailable), /Unavailable/);
+  assert.match(text(unavailable), /(^| )- /);
   const empty = new Node('div');
   renderProfile(empty, data, players.get('navigator-example'));
   assert.match(text(empty), /None recorded/);
@@ -92,7 +96,7 @@ test('unavailable boards do not imply unranked players and directory remains usa
   const profile = new Node('div');
   renderProfile(profile, copy, players.get('captain-example'));
   assert.doesNotMatch(text(profile), /Unranked/);
-  assert.match(text(profile), /Unavailable/);
+  assert.match(text(profile), /(^| )- /);
 });
 
 test('partial auction history is labeled and rendered', () => {
