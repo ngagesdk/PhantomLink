@@ -1,16 +1,21 @@
 # Pocket Kingdom leaderboard website
 
-The game server serves this HTML5 site, its Phantom Kingdom logo, and `data.json`
-from its live Pocket Kingdom state. The web-sized `kingdom-logo-web.png` is
-optimized from `logo.png` to fit the server's 64 KiB asset limit. No separate
-website process or Python script is needed. The bundled `data.json` is a **fictional test fixture**; the server always
-generates the endpoint and does not serve that file.
+The game server serves this HTML5 site and its Phantom Kingdom logo. The web-sized
+`kingdom-logo-web.png` is optimized from `logo.png` to fit the server's 64 KiB
+asset limit. On each request to `/pocket-kingdom/data.json`, the server generates
+JSON from its live Pocket Kingdom state, writes the snapshot to `data.json` in the
+configured `pk_web_root`, and returns it. The configured directory must be
+writable by the server. No separate website process or Python script is needed.
+The bundled `data.json` is a **fictional test fixture** and is replaced by the
+first successful live JSON request.
 
 ## Deployment
 
-Copy this directory to a location readable by the game server and configure
-its path with `pk_web_root` (or `--pk_web_root=DIR`). The default is empty,
-which disables both the site and JSON endpoint. Configure `pk_data` to persist
+Copy this directory to a location readable and writable by the game server and
+configure its path with `pk_web_root` (or `--pk_web_root=DIR`). The default is
+empty, which disables the site and JSON endpoint. Each request to the JSON
+endpoint regenerates and writes `data.json` into this directory. Configure
+`pk_data` to persist
 kingdoms and auction history across restarts. Enable the direct Arena HTTP
 listener with `direct=1`, and choose `direct_bind` and `direct_http_port` as
 appropriate. For example, with a loopback listener on port 8000, open
@@ -24,8 +29,10 @@ permission and on a trusted network or behind a secured reverse proxy. The game 
 existing direct listener settings control its network exposure. Until a game
 sends a summary, VP and loot are unknown, not zero; reported values can be
 stale. `updatedAt` is JSON generation time, not the player's last visit. The
-endpoint returns HTTP 503 and logs an error if generation fails or the JSON
-exceeds 60,000 bytes. It does not expose the state file or pending messages.
+endpoint returns HTTP 503 and logs an error if generation or writing the output
+file fails, or the JSON exceeds 60,000 bytes. It does not expose the state file
+or pending messages.
+
 Player names are byte-based: non-ASCII bytes are represented as U+00XX in JSON.
 
 ## Current limitations

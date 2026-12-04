@@ -1227,6 +1227,42 @@ static int pk_json(gcs_native *n, sbuf *b)
     return b->oom || b->len > 60000 ? -1 : 0;
 }
 
+static int pk_json_write(gcs_native *n, const char *data, size_t len)
+{
+    char path[512], tmp[520];
+    size_t root_len = strlen(n->pk_web);
+    int path_len = snprintf(path, sizeof(path), "%s%sdata.json", n->pk_web,
+                            root_len && n->pk_web[root_len - 1] != '/' && n->pk_web[root_len - 1] != '\\' ? "/" : "");
+    FILE *f;
+    int failed;
+    if (path_len < 0 || (size_t)path_len >= sizeof(path) ||
+        snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= (int)sizeof(tmp)) {
+        LOG_W("http: Pocket Kingdom JSON output path is too long");
+        return -1;
+    }
+    f = fopen(tmp, "wb");
+    if (!f) {
+        LOG_W("http: unable to open Pocket Kingdom JSON output %s", tmp);
+        return -1;
+    }
+    failed = fwrite(data, 1, len, f) != len;
+    if (fclose(f) != 0) {
+        failed = 1;
+    }
+    if (failed) {
+        LOG_W("http: unable to write Pocket Kingdom JSON output %s", tmp);
+        remove(tmp);
+        return -1;
+    }
+    remove(path);
+    if (rename(tmp, path) != 0) {
+        LOG_W("http: unable to replace Pocket Kingdom JSON output %s", path);
+        remove(tmp);
+        return -1;
+    }
+    return 0;
+}
+
 static void pk_web_answer(gcs_native *n, conn *c, const char *path, int is_get)
 {
     const char *asset = NULL, *type = NULL;
@@ -1242,6 +1278,10 @@ static void pk_web_answer(gcs_native *n, conn *c, const char *path, int is_get)
         if (pk_json(n, &b) != 0) {
             static const char error[] = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
             LOG_W("http: unable to generate Pocket Kingdom JSON (allocation, timestamp or size limit)");
+            tcp_write(n, c, error, sizeof(error) - 1);
+            tcp_close(n, c, GCN_CLOSE_FIN);
+        } else if (pk_json_write(n, b.d, b.len) != 0) {
+            static const char error[] = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
             tcp_write(n, c, error, sizeof(error) - 1);
             tcp_close(n, c, GCN_CLOSE_FIN);
         } else {
