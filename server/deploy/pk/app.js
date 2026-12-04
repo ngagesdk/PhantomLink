@@ -39,7 +39,7 @@ function validateData(data) {
     requireValue(board && text(board.period) && (board.method === undefined || text(board.method)) && (board.entries === null || Array.isArray(board.entries)), `Invalid leaderboard: ${key}.`);
     const seen = new Set();
     for (const entry of board.entries || []) {
-      requireValue(entry && players.has(entry.playerId) && !seen.has(entry.playerId) && Number.isSafeInteger(entry.rank) && entry.rank > 0 && (entry.score === undefined || (Number.isSafeInteger(entry.score) && entry.score >= 0)) && ['peakVictoryPoints', 'peakLoot'].every(field => entry[field] === undefined || (Number.isSafeInteger(entry[field]) && entry[field] >= 0)), `Invalid entry in ${key}.`);
+      requireValue(entry && players.has(entry.playerId) && !seen.has(entry.playerId) && Number.isSafeInteger(entry.rank) && entry.rank > 0, `Invalid entry in ${key}.`);
       seen.add(entry.playerId);
     }
   }
@@ -75,7 +75,6 @@ function renderBoards(content, data, players) {
     const board = data.leaderboards[key];
     const panel = section(content, title);
     panel.append(element('p', `Period: ${board.period}`));
-    if (board.method) panel.append(element('p', board.method));
     if (board.entries === null) {
       panel.append(element('p', 'Ranking unavailable: the server does not yet collect this leaderboard.'));
       continue;
@@ -89,9 +88,7 @@ function renderBoards(content, data, players) {
     const table = element('table');
     const head = element('thead');
     const headingRow = element('tr');
-    const hasScores = board.entries.some(entry => entry.score !== undefined);
-    const hasPeaks = board.entries.some(entry => entry.peakVictoryPoints !== undefined || entry.peakLoot !== undefined);
-    for (const label of ['Rank', 'Player', 'Top Unit', 'Loot', 'VP', ...(hasScores ? ['Ranking score'] : []), ...(hasPeaks ? ['Peak VP', 'Peak loot'] : [])]) {
+    for (const label of ['Rank', 'Player', 'Top Unit', 'Loot', 'VP']) {
       const th = element('th', label);
       th.scope = 'col';
       headingRow.append(th);
@@ -106,8 +103,6 @@ function renderBoards(content, data, players) {
       const name = element('td');
       name.append(playerLink(player));
       row.append(name, element('td', display(player.topUnit)), element('td', display(player.loot)), element('td', display(player.victoryPoints)));
-      if (hasScores) row.append(element('td', entry.score === undefined ? 'Unavailable' : display(entry.score)));
-      if (hasPeaks) row.append(element('td', entry.peakVictoryPoints === undefined ? 'Unavailable' : display(entry.peakVictoryPoints)), element('td', entry.peakLoot === undefined ? 'Unavailable' : display(entry.peakLoot)));
       body.append(row);
     }
     table.append(body);
@@ -141,8 +136,9 @@ function renderProfile(content, data, player) {
   for (const [key, title] of BOARDS) {
     const board = data.leaderboards[key];
     const entry = board.entries && board.entries.find(item => item.playerId === player.id);
-    const rank = board.entries === null ? 'Unavailable' : entry ? `#${entry.rank}${entry.score === undefined ? '' : ` (score: ${display(entry.score)})`}` : 'Unranked';
+    const rank = board.entries === null ? 'Unavailable' : entry ? `#${entry.rank}` : 'Unranked';
     definition(details, `${title} (${board.period})`, rank);
+    if (entry && entry.peakVictoryPoints !== undefined && entry.peakLoot !== undefined) definition(details, `${title} inputs`, `Peak VP: ${display(entry.peakVictoryPoints)}; peak loot: ${display(entry.peakLoot)}`);
     if (entry && entry.peakVictoryPoints !== undefined && entry.peakLoot !== undefined) definition(details, `${title} inputs`, `Peak VP: ${display(entry.peakVictoryPoints)}; peak loot: ${display(entry.peakLoot)}`);
   }
   for (const [label, key] of [['Skill Rating', 'skillRating'], ['Top Unit', 'topUnit'], ['Victory Points (VP)', 'victoryPoints'], ['Lab Level', 'labLevel'], ['Loot', 'loot'], ['Location', 'location'], ['PvP Units Owned', 'pvpUnitsOwned'], ['PvP Wins', 'pvpWins'], ['PvP Losses', 'pvpLosses']]) {
@@ -179,7 +175,6 @@ async function start() {
     if (!response.ok) throw new Error(`Could not load data.json (HTTP ${response.status}).`);
     const data = await response.json();
     const players = validateData(data);
-    content.append(element('p', data.description));
     const id = new URLSearchParams(location.search).get('player');
     if (id !== null) {
       const player = players.get(id);

@@ -242,7 +242,7 @@ def main():
         assert all(x["name"] != "Ghost" for x in snapshot["players"])
         assert (entry["victoryPoints"], entry["loot"], entry["topUnit"], entry["location"]) == (200, 149460, "Gamma", "Area 2")
         assert entry["topItems"] == ["Charm", "Plate", "Axe", "Sword"]
-        assert snapshot["leaderboards"]["allTimeOwners"]["entries"][0]["peakLoot"] == 149460
+        assert snapshot["leaderboards"]["allTimeOwners"]["entries"][0]["rank"] == 1
         new_save = save_archive(205, 152950, 1, 3, zipfile.ZIP_DEFLATED)
         assert request(p, "PUT", body=new_save, headers={"If-Match": '"1"'})[0] == 200
         entry, _ = player(152950)

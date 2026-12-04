@@ -1085,14 +1085,15 @@ typedef struct
 {
     const char *name;
     gc_u32 vp, loot;
-    uint64_t score;
+    uint64_t score; /* shown: peak VP for owners, peak loot for looters */
+    uint64_t key;   /* score, then the other value as tie-breaker */
 } pk_rank_entry;
 
 static int pk_rank_compare(const void *a, const void *b)
 {
     const pk_rank_entry *x = (const pk_rank_entry *)a, *y = (const pk_rank_entry *)b;
-    if (x->score != y->score) {
-        return x->score > y->score ? -1 : 1;
+    if (x->key != y->key) {
+        return x->key > y->key ? -1 : 1;
     }
     return strcmp(x->name, y->name);
 }
@@ -1116,9 +1117,9 @@ static int pk_rank_board(gcs_native *n, sbuf *b, int board, int month)
         entries[used].name = p.name;
         entries[used].vp = board == 1 ? p.monthly_vp : p.peak_vp;
         entries[used].loot = board == 1 ? p.monthly_loot : p.peak_loot;
-        entries[used].score = board == 2
-                                  ? (uint64_t)entries[used].vp * 100 + entries[used].loot / 10
-                                  : (uint64_t)entries[used].vp * 1000 + entries[used].loot / 1000;
+        entries[used].score = board == 2 ? entries[used].loot : entries[used].vp;
+        entries[used].key = board == 2 ? ((uint64_t)entries[used].loot << 32) | entries[used].vp
+                                       : ((uint64_t)entries[used].vp << 32) | entries[used].loot;
         used++;
     }
     if (used > 1) {
@@ -1129,14 +1130,12 @@ static int pk_rank_board(gcs_native *n, sbuf *b, int board, int month)
         if (i) {
             sb_str(b, ",");
         }
-        if (!i || entries[i].score != entries[i - 1].score) {
+        if (!i || entries[i].key != entries[i - 1].key) {
             rank = i + 1;
         }
         sb_str(b, "{\"playerId\":");
         pk_json_string(b, entries[i].name, 1);
-        sb_fmt(b, ",\"rank\":%d,\"score\":%llu,\"peakVictoryPoints\":%lu,\"peakLoot\":%lu}",
-               rank, (unsigned long long)entries[i].score, (unsigned long)entries[i].vp,
-               (unsigned long)entries[i].loot);
+        sb_fmt(b, ",\"rank\":%d}", rank);
         if (b->oom || b->len > 60000) {
             break;
         }
@@ -1155,22 +1154,22 @@ static int pk_json(gcs_native *n, sbuf *b)
         sscanf(stamp, "%4d-%2d", &year, &month) != 2) {
         return -1;
     }
-    sb_fmt(b, "{\"version\":1,\"description\":\"Live Pocket Kingdom data; leaderboard rules are approximations, not the original rankings.\","
+    sb_fmt(b, "{\"version\":1,\"description\":\"Live Pocket Kingdom data.\","
               "\"updatedAt\":\"%s\",\"auctionHistoryPartial\":true,"
               "\"leaderboards\":{\"allTimeOwners\":{\"period\":\"All time\","
-              "\"method\":\"Approximation: 1000 x peak VP + floor(peak loot / 1000); PvP and unit counts unavailable\",\"entries\":",
+              "\"method\":\"Approximation: peak VP, ties by peak loot\",\"entries\":",
            stamp);
     if (pk_rank_board(n, b, 0, year * 100 + month) != 0) {
         return -1;
     }
     sb_fmt(b, "},\"monthlyOwners\":{\"period\":\"%.7s\","
-              "\"method\":\"Approximation: 1000 x monthly peak VP + floor(monthly peak loot / 1000); PvP and unit counts unavailable\",\"entries\":",
+              "\"method\":\"Approximation: peak VP this UTC month, ties by peak loot\",\"entries\":",
            stamp);
     if (pk_rank_board(n, b, 1, year * 100 + month) != 0) {
         return -1;
     }
     sb_str(b, "},\"allTimeLooters\":{\"period\":\"All time\","
-              "\"method\":\"Approximation: 100 x peak VP + floor(peak loot / 10); balance is not lifetime loot earned; PvP and unit counts unavailable\",\"entries\":");
+              "\"method\":\"Approximation: peak loot balance, ties by peak VP; not lifetime loot earned\",\"entries\":");
     if (pk_rank_board(n, b, 2, year * 100 + month) != 0) {
         return -1;
     }

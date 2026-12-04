@@ -29,25 +29,21 @@ test('all boards render their rows, ranks and working profile links', () => {
   assert.match(text(content), /1,250/);
 });
 
-test('ranking methods and scores appear on boards and profiles', () => {
+test('ranking methods are not displayed', () => {
   const copy = structuredClone(data);
   copy.leaderboards.monthlyOwners.method = 'Approximation: peak VP reported this UTC month';
-  copy.leaderboards.monthlyOwners.entries[1].score = 1250;
-  copy.leaderboards.monthlyOwners.entries[1].peakVictoryPoints = 12;
-  copy.leaderboards.monthlyOwners.entries[1].peakLoot = 500;
   copy.players[0].pvpUnitsOwned = null;
   const players = validateData(copy);
   const boards = new Node('div');
   renderBoards(boards, copy, players);
-  assert.match(text(boards), /Approximation: peak VP reported this UTC month/);
-  assert.match(text(boards), /Ranking score/);
+  assert.doesNotMatch(text(boards), /Approximation|Ranking score|Peak VP/);
   const profile = new Node('div');
   renderProfile(profile, copy, players.get('captain-example'));
-  assert.match(text(profile), /#2 \(score: 1,250\)/);
-  assert.match(text(profile), /Peak VP: 12; peak loot: 500/);
+  assert.match(text(profile), /#2/);
+  assert.doesNotMatch(text(profile), /score|inputs/);
   assert.match(text(profile), /PvP Units Owned/);
   assert.doesNotMatch(text(profile), /Approximation: peak VP reported this UTC month/);
-  copy.leaderboards.monthlyOwners.entries[1].score = -1;
+  copy.leaderboards.monthlyOwners.entries[1].rank = 0;
   assert.throws(() => validateData(copy));
 });
 

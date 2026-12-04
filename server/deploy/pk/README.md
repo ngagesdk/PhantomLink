@@ -66,26 +66,12 @@ original N-Gage protocol and game state are unchanged. Only derived statistics
 are published, not the archive or device identity. Enable the public site only
 with players' permission, including permission to publish save-derived statistics.
 
-## Approximate ranking rules
+## Ranking rules
 
-The server records each summary's VP and loot balance. Higher composite scores
-rank first; equal scores share a competition rank (1, 1, 3), with names in
-bytewise order within ties. A player without a summary or usable save is not
-ranked. Rankings combine the existing summary peaks with the latest usable save
-snapshot; older overwritten saves are not preserved as historical peaks. A save
-contributes to the month of its upload, which may differ from when it was played.
-Both input peaks are shown with each score; they may come from different reports.
-The following integer formulas are design choices, not recovered game rules:
-
-- **All-Time Owners:** `1000 * peak VP + floor(peak loot / 1000)`.
-- **Monthly Owners:** the same formula using peak VP and peak loot observed in
-  the current UTC calendar month. Only players with both observations in that
-  month are ranked. The first report counts its entire balances, not just gains
-  during the month; this is a monthly high-water mark, not monthly progress.
-- **All-Time Looters:** `100 * peak VP + floor(peak loot / 10)`. Loot is weighted
-  more heavily: 1 VP has the same score value as 1,000 loot, versus 1,000,000
-  loot for the owner boards. These exchange rates are approximate choices, not
-  measured original-game economics. Scores use 64-bit integer arithmetic.
+Owners are ranked by peak VP and looters by peak loot; the other value breaks ties,
+and equal entries share a competition rank (1, 1, 3). The monthly board uses the
+current UTC month. Rankings are approximations, not the original game's, and the
+site shows no scores or methods.
 
 Loot is a balance, not cumulative loot earned or stolen; spending and other
 sources affect it. VP is a broad progress indicator, not a confirmed PvP win
@@ -119,9 +105,7 @@ The JSON `version` is `1`, `description` describes its source, and `updatedAt`
 is a UTC ISO 8601 timestamp. The leaderboard keys are `allTimeOwners`,
 `monthlyOwners`, and `allTimeLooters`. Each has a displayable `period` and
 `entries`: null means unavailable; an array contains player IDs and positive
-integer ranks. Live boards also provide a `method` description and each entry
-has non-negative integers `score`, `peakVictoryPoints` and `peakLoot`. The site
-accepts older fixtures without these optional fields. For available boards, an
+integer ranks. Live boards may carry an optional `method` string, which the site does not display. For available boards, an
 omitted player is unranked. The site sorts by supplied rank and does not infer
 a ranking formula or break ties.
 Boards must include all ranks intended to appear on profiles.
