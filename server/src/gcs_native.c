@@ -1354,7 +1354,7 @@ static void pk_web_answer(gcs_native *n, conn *c, const char *path, int is_get)
         http_answer(n, c, NULL, NULL, NULL);
         return;
     }
-    if (!strcmp(path, "/pocket-kingdom/data.json")) {
+    if (!strcmp(path, "/pk/data.json")) {
         sbuf b;
         memset(&b, 0, sizeof(b));
         if (pk_json(n, &b) != 0) {
@@ -1372,16 +1372,16 @@ static void pk_web_answer(gcs_native *n, conn *c, const char *path, int is_get)
         free(b.d);
         return;
     }
-    if (!strcmp(path, "/pocket-kingdom/") || !strcmp(path, "/pocket-kingdom/index.html")) {
+    if (!strcmp(path, "/pk/") || !strcmp(path, "/pk/index.html")) {
         asset = "/index.html";
         type = "text/html; charset=utf-8";
-    } else if (!strcmp(path, "/pocket-kingdom/app.js")) {
+    } else if (!strcmp(path, "/pk/app.js")) {
         asset = "/app.js";
         type = "text/javascript; charset=utf-8";
-    } else if (!strcmp(path, "/pocket-kingdom/style.css")) {
+    } else if (!strcmp(path, "/pk/style.css")) {
         asset = "/style.css";
         type = "text/css; charset=utf-8";
-    } else if (!strcmp(path, "/pocket-kingdom/kingdom-logo-web.png")) {
+    } else if (!strcmp(path, "/pk/kingdom-logo-web.png")) {
         asset = "/kingdom-logo-web.png";
         type = "image/png";
     }
@@ -1513,7 +1513,7 @@ static int http_input(gcs_native *n, conn *c)
         copy_str(base, path, sizeof(base));
         base[strcspn(base, ";?")] = 0;
         bl = strlen(base);
-        if (!strncmp(base, "/pocket-kingdom/", 16)) {
+        if (!strncmp(base, "/pk/", 16)) {
             pk_web_answer(n, c, base, !strncmp(first, "GET ", 4));
             return 1;
         }

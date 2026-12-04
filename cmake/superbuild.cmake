@@ -69,8 +69,8 @@ add_custom_target(dist ALL
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${GC_STAGE_DIR}/pcbridge/bin ${GC_DIST_DIR}/pcbridge/windows
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${GC_STAGE_DIR}/server/bin ${GC_DIST_DIR}/server/windows
     COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/server/deploy/gamecommsd.conf ${GC_DIST_DIR}/server/windows/
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${GC_DIST_DIR}/server/windows/pocket-kingdom
-    COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/server/deploy/pocket-kingdom/index.html ${CMAKE_SOURCE_DIR}/server/deploy/pocket-kingdom/app.js ${CMAKE_SOURCE_DIR}/server/deploy/pocket-kingdom/style.css ${CMAKE_SOURCE_DIR}/server/deploy/pocket-kingdom/kingdom-logo-web.png ${CMAKE_SOURCE_DIR}/server/deploy/pocket-kingdom/README.md ${GC_DIST_DIR}/server/windows/pocket-kingdom/
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${GC_DIST_DIR}/server/windows/pk
+    COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/server/deploy/pk/index.html ${CMAKE_SOURCE_DIR}/server/deploy/pk/app.js ${CMAKE_SOURCE_DIR}/server/deploy/pk/style.css ${CMAKE_SOURCE_DIR}/server/deploy/pk/kingdom-logo-web.png ${CMAKE_SOURCE_DIR}/server/deploy/pk/README.md ${GC_DIST_DIR}/server/windows/pk/
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_BINARY_DIR}/dll/out ${GC_DIST_DIR}/ngage
     COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_BINARY_DIR}/dll/app/PhantomLink.sis ${GC_DIST_DIR}/ngage/
     COMMENT "Staging binaries in ${GC_DIST_DIR}"

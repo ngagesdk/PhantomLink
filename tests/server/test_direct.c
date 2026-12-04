@@ -267,7 +267,7 @@ static void test_direct(void)
         gcs_pk *pk = gcs_native_pk(native);
         const gcs_snap_game *game = gcs_pk_game(pk);
         gc_u8 msg[112];
-        r = get_page(&socks[0], "/pocket-kingdom/data.json");
+        r = get_page(&socks[0], "/pk/data.json");
         CHECK(strstr(r, "404 Not Found") != NULL);
         gcs_native_set_pk_web_root(native, PK_WEB_DIR);
         {
@@ -281,7 +281,7 @@ static void test_direct(void)
             generated[len] = 0;
             CHECK(strstr(generated, "\"players\":[]"));
         }
-        r = get_page(&socks[0], "/pocket-kingdom/kingdom-logo-web.png");
+        r = get_page(&socks[0], "/pk/kingdom-logo-web.png");
         {
             char logo[65536];
             FILE *file = fopen(PK_WEB_DIR "/kingdom-logo-web.png", "rb");
@@ -319,7 +319,7 @@ static void test_direct(void)
             generated[len] = 0;
             CHECK(strstr(generated, "\"loot\":340") && strstr(generated, "\"victoryPoints\":12"));
         }
-        r = get_page(&socks[0], "/pocket-kingdom/data.json?fresh=1");
+        r = get_page(&socks[0], "/pk/data.json?fresh=1");
         CHECK(strstr(r, "200 OK") && strstr(r, "application/json") && strstr(r, "Cache-Control: no-store"));
         {
             char generated[65536];
@@ -343,16 +343,16 @@ static void test_direct(void)
         game->joined(game->ctx, NULL, 78, "Bob");
         msg[7] = 20;
         game->data(game->ctx, NULL, 78, msg, sizeof(msg));
-        r = get_page(&socks[0], "/pocket-kingdom/data.json");
+        r = get_page(&socks[0], "/pk/data.json");
         CHECK(strstr(r, "\"quote\":\"Win \\\"fair\\\"\\\\now\\u000anext\""));
         CHECK_EQ(gcs_accounts_set(gcs_native_accounts(native), "bob", "quote", "Caf\xc3\xa9\xe2\x80\x94win"), 0);
-        r = get_page(&socks[0], "/pocket-kingdom/data.json");
+        r = get_page(&socks[0], "/pk/data.json");
         CHECK(strstr(r, "\"quote\":\"Caf\xc3\xa9\xe2\x80\x94win\""));
         CHECK_EQ(gcs_accounts_set(gcs_native_accounts(native), "bob", "quote", "Updated"), 0);
-        r = get_page(&socks[0], "/pocket-kingdom/data.json");
+        r = get_page(&socks[0], "/pk/data.json");
         CHECK(strstr(r, "\"quote\":\"Updated\""));
         CHECK_EQ(gcs_accounts_set(gcs_native_accounts(native), "bob", "quote", ""), 0);
-        r = get_page(&socks[0], "/pocket-kingdom/data.json");
+        r = get_page(&socks[0], "/pk/data.json");
         CHECK(!strstr(r, "\"quote\":\"Updated\""));
         CHECK(strstr(r, "\"quote\":null"));
         game->joined(game->ctx, NULL, 79, "Carol");
@@ -370,7 +370,7 @@ static void test_direct(void)
         msg[10] = 161;
         msg[11] = 32; /* 500000 loot */
         game->data(game->ctx, NULL, 78, msg, sizeof(msg));
-        r = get_page(&socks[0], "/pocket-kingdom/data.json");
+        r = get_page(&socks[0], "/pk/data.json");
         CHECK(strstr(r, "\"loot\":50,\"victoryPoints\":1"));
         CHECK(strstr(r, "\"playerId\":\"bob\",\"rank\":1,"));
         CHECK(strstr(strstr(r, "\"allTimeLooters\""), "\"playerId\":\"bob\",\"rank\":1,"));
@@ -387,15 +387,15 @@ static void test_direct(void)
         msg[10] = 66;
         msg[11] = 64; /* 1000000 loot */
         game->data(game->ctx, NULL, 80, msg, sizeof(msg));
-        r = get_page(&socks[0], "/pocket-kingdom/data.json");
+        r = get_page(&socks[0], "/pk/data.json");
         CHECK(strstr(r, "\"playerId\":\"dave\",\"rank\":4,"));
         CHECK(strstr(strstr(r, "\"allTimeLooters\""), "\"playerId\":\"dave\",\"rank\":1,"));
         memset(msg + 4, 255, 8);
         game->data(game->ctx, NULL, 80, msg, sizeof(msg));
-        r = get_page(&socks[0], "/pocket-kingdom/data.json");
+        r = get_page(&socks[0], "/pk/data.json");
         CHECK(strstr(r, "\"playerId\":\"dave\",\"rank\":1,"));
         CHECK(strstr(strstr(r, "\"allTimeLooters\""), "\"playerId\":\"dave\",\"rank\":1,"));
-        r = get_page(&socks[0], "/pocket-kingdom/serve.py");
+        r = get_page(&socks[0], "/pk/serve.py");
         CHECK(strstr(r, "404 Not Found") != NULL);
     }
     gcs_direct_destroy(d);

@@ -82,7 +82,7 @@ install(TARGETS gamecommsd RUNTIME DESTINATION bin)
 install(FILES deploy/pk/index.html deploy/pk/app.js
               deploy/pk/style.css deploy/pk/kingdom-logo-web.png
               deploy/pk/README.md
-        DESTINATION share/gamecomms/pocket-kingdom)
+        DESTINATION share/gamecomms/pk)
 
 option(GCS_BUILD_TESTS "Build server unit tests" ON)
 if(GCS_BUILD_TESTS)

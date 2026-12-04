@@ -5,7 +5,7 @@ web-sized `kingdom-logo-web.png` is optimized from `logo.png` to fit the server'
 64 KiB asset limit. At startup and after Pocket Kingdom updates, the server
 writes a fresh `data.json` from its live state into `pk_web_root`. An external
 web server can serve this directory as its document root. Requests to
-`/pocket-kingdom/data.json` also regenerate and return the snapshot. The
+`/pk/data.json` also regenerate and return the snapshot. The
 configured directory must be writable by the game server and readable by the
 web server. No separate data-generation script is needed. The bundled
 `data.json` is a **fictional test fixture** and is replaced by the first
@@ -21,9 +21,9 @@ updates. Configure `pk_data` to persist kingdoms and auction history
 across restarts. Enable the direct Arena HTTP listener with `direct=1`, and
 choose `direct_bind` and `direct_http_port` as
 appropriate. For example, with a loopback listener on port 8000, open
-`http://127.0.0.1:8000/pocket-kingdom/`. The site is also available through
+`http://127.0.0.1:8000/pk/`. The site is also available through
 Arena's existing HTTP transport. Asset and data URLs are limited to the site
-files and `/pocket-kingdom/data.json`.
+files and `/pk/data.json`.
 
 The endpoint exposes player names, Arena profile quotes, VP, loot and auction
 information without its own authentication or TLS. Enable it only with appropriate

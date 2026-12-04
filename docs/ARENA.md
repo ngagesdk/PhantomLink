@@ -1405,9 +1405,9 @@ another area.
   Older files without H or R records remain readable; their last summary initializes
   the all-time peaks. Older R records lack monthly loot, so a new report is needed
   before the kingdom qualifies for the monthly composite score. See
-  `server/deploy/pocket-kingdom/README.md` for the optional website's proxy
-  ranking rules and data limitations. The website rankings do not implement
-  the game's separate All-Time Owner Board protocol.
+  `server/deploy/pk/README.md` for the optional website's proxy ranking
+  rules and data limitations. The website rankings do not implement the game's
+  separate All-Time Owner Board protocol.
 
 Not implemented: bots ("Cannot chat with Bot!": the game seems to fill
 the map with its own), the All-Time Owner Board (the Arena menus ask the

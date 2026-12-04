@@ -70,7 +70,7 @@ void gcs_native_destroy(gcs_native *n);
  *  (game class: of the user's SNAP login), else DIR/n-gage/..., else the
  *  built-in placeholder. NULL or "": placeholders only. */
 void gcs_native_set_www_root(gcs_native *n, const char *dir);
-/** Enable the Pocket Kingdom website and public JSON under /pocket-kingdom/
+/** Enable the Pocket Kingdom website and public JSON under /pk/
  *  using assets from dir and writing generated data.json there; NULL or empty
  *  disables it. */
 void gcs_native_set_pk_web_root(gcs_native *n, const char *dir);
