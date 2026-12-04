@@ -3,7 +3,7 @@
 #   cmake -S server -B build/server -DCMAKE_BUILD_TYPE=Release
 #   cmake --build build/server
 #
-# No third-party dependencies: POSIX sockets / Winsock2 only.
+# POSIX builds use zlib to inspect optional synced Pocket Kingdom saves.
 
 cmake_minimum_required(VERSION 3.14) # target_link_options, CheckPIESupported
 project(gamecomms_server C)
@@ -26,6 +26,10 @@ add_executable(gamecommsd src/gcs_main.c src/gcs_sync.c)
 target_link_libraries(gamecommsd PRIVATE gcs_core)
 if(WIN32)
     target_link_libraries(gamecommsd PRIVATE ws2_32)
+else()
+    find_package(ZLIB REQUIRED)
+    target_sources(gamecommsd PRIVATE src/gcs_pk_save.c)
+    target_link_libraries(gamecommsd PRIVATE ZLIB::ZLIB)
 endif()
 
 if(WIN32)

@@ -57,6 +57,10 @@ static int sock_err(void) { return errno; }
 #include "gcs_direct.h"
 #include "gcs_native.h"
 #include "gcs_sync.h"
+#ifndef _WIN32
+#include "gcs_pk.h"
+#include "gcs_pk_save.h"
+#endif
 #include <errno.h>
 #include <limits.h>
 #include <signal.h>
@@ -193,6 +197,22 @@ static void sync_log(void *ctx, int level, const char *line)
         log_line(NULL, level, line);
     }
 }
+
+#ifndef _WIN32
+static void sync_save_snapshot(void *ctx, const char *account, const unsigned char *data, size_t len, long modified)
+{
+    gcs_pk_save save;
+    gcs_pk_save_result result = gcs_pk_save_parse(data, len, &save);
+    if (result != GCS_PK_SAVE_OK) {
+        logmsg(1, "pk: synced save for '%s' ignored (format or validation error %d)", account, (int)result);
+        return;
+    }
+    if (gcs_pk_set_save_snapshot((gcs_pk *)ctx, account, save.vp, save.loot,
+                                 save.unit_count, save.unit_level, modified) != 0) {
+        logmsg(1, "pk: cannot use synced save for '%s' (invalid account name, timestamp or allocation failure)", account);
+    }
+}
+#endif
 
 /* ---- randomness ---- */
 
@@ -1158,6 +1178,9 @@ int main(int argc, char *argv[])
             gcs_core_destroy(g_core);
             return 1;
         }
+#ifndef _WIN32
+        gcs_sync_set_save_listener(sync, sync_save_snapshot, gcs_native_pk(gcs_core_native(g_core)));
+#endif
         logmsg(2, "save sync listening on 127.0.0.1:%d", a.sync_port);
     }
     for (i = 0; i < GCSD_MAX_CONNS; i++) {

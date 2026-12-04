@@ -28,7 +28,9 @@ function validateData(data) {
     requireValue(player && typeof player.id === 'string' && player.id.length > 0 && typeof player.name === 'string' && player.name.length > 0 && !players.has(player.id), 'Invalid or duplicate player ID or name.');
     requireValue(nullableText(player.topUnit) && nullableText(player.throneRoom) && nullableText(player.vault) && nullableText(player.quote), `Invalid text fields for ${player.id}.`);
     requireValue(nullableNumber(player.loot) && nullableNumber(player.victoryPoints) && nullableNumber(player.skillRating) && nullableNumber(player.labLevel), `Invalid statistics for ${player.id}.`);
-    requireValue(['pvpUnitsOwned', 'pvpWins', 'pvpLosses'].every(key => player[key] === undefined || nullableNumber(player[key])), `Invalid PvP statistics for ${player.id}.`);
+    requireValue(['pvpUnitsOwned', 'pvpWins', 'pvpLosses', 'unitCount', 'unitLevel'].every(key => player[key] === undefined || nullableNumber(player[key])), `Invalid optional statistics for ${player.id}.`);
+    requireValue(player.statsSource === undefined || player.statsSource === null || ['synced-save', 'game-summary'].includes(player.statsSource), `Invalid statistics source for ${player.id}.`);
+    requireValue(player.saveUploadedAt === undefined || player.saveUploadedAt === null || utcDate(player.saveUploadedAt), `Invalid save timestamp for ${player.id}.`);
     requireValue(player.topItems === null || (Array.isArray(player.topItems) && player.topItems.length <= 5 && player.topItems.every(text)), `Invalid top items for ${player.id}.`);
     requireValue(player.recentAuctions === null || (Array.isArray(player.recentAuctions) && player.recentAuctions.length <= 5 && player.recentAuctions.every(a => a && text(a.item) && utcDate(a.date) && text(a.result) && nullableNumber(a.loot))), `Invalid recent auctions for ${player.id}.`);
     players.set(player.id, player);
@@ -146,7 +148,7 @@ function renderProfile(content, data, player) {
     if (entry && entry.peakVictoryPoints !== undefined && entry.peakLoot !== undefined) definition(details, `${title} inputs`, `Peak VP: ${display(entry.peakVictoryPoints)}; peak loot: ${display(entry.peakLoot)}`);
     if (board.method) definition(details, `${title} method`, board.method);
   }
-  for (const [label, key] of [['Skill Rating', 'skillRating'], ['Top Unit', 'topUnit'], ['Victory Points (VP)', 'victoryPoints'], ['Lab Level', 'labLevel'], ['Loot', 'loot'], ['PvP Units Owned', 'pvpUnitsOwned'], ['PvP Wins', 'pvpWins'], ['PvP Losses', 'pvpLosses'], ['My Throne Room', 'throneRoom'], ['My Vault', 'vault'], ['My Quote', 'quote']]) {
+  for (const [label, key] of [['Skill Rating', 'skillRating'], ['Top Unit', 'topUnit'], ['Victory Points (VP)', 'victoryPoints'], ['Lab Level', 'labLevel'], ['Loot', 'loot'], ['Units in Last Save', 'unitCount'], ['Unit Level in Last Save', 'unitLevel'], ['Stats Source', 'statsSource'], ['Save Uploaded At', 'saveUploadedAt'], ['PvP Units Owned', 'pvpUnitsOwned'], ['PvP Wins', 'pvpWins'], ['PvP Losses', 'pvpLosses'], ['My Throne Room', 'throneRoom'], ['My Vault', 'vault'], ['My Quote', 'quote']]) {
     definition(details, label, display(player[key]));
   }
   panel.append(details);

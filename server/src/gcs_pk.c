@@ -41,6 +41,15 @@ typedef struct
 
 typedef struct
 {
+    char name[NAMESZ];
+    int summary_after_save;
+    gc_u32 vp, loot;
+    unsigned unit_count, unit_level;
+    long modified;
+} save_snapshot;
+
+typedef struct
+{
     gc_u32 id;
     char seller[NAMESZ];
     gc_u8 item[ITEMSZ];
@@ -99,6 +108,8 @@ struct gcs_pk
     player pl[GCSS_MAX_SESSIONS];
     kingdom *k;
     int nk, capk;
+    save_snapshot *snapshots;
+    int nsnapshots, capsnapshots;
     auction *a;
     int na, capa;
     bid *b;
@@ -511,12 +522,23 @@ static player *player_by_name(gcs_pk *p, gcs_snap *s, const char *name)
     return NULL;
 }
 
-static kingdom *kingdom_by_name(gcs_pk *p, const char *name)
+static kingdom *kingdom_by_name(const gcs_pk *p, const char *name)
 {
     int i;
     for (i = 0; i < p->nk; i++) {
         if (ieq(p->k[i].name, name)) {
             return &p->k[i];
+        }
+    }
+    return NULL;
+}
+
+static save_snapshot *snapshot_by_name(const gcs_pk *p, const char *name)
+{
+    int i;
+    for (i = 0; i < p->nsnapshots; i++) {
+        if (ieq(p->snapshots[i].name, name)) {
+            return &p->snapshots[i];
         }
     }
     return NULL;
@@ -1092,6 +1114,12 @@ static void on_summary(gcs_pk *p, gcs_snap *s, player *pl, const gc_u8 *d)
         k->has_summary = 1;
         k->vp = vp;
         k->loot = loot;
+        {
+            save_snapshot *snapshot = snapshot_by_name(p, pl->name);
+            if (snapshot) {
+                snapshot->summary_after_save = 1;
+            }
+        }
         k->seen = (long)t;
         save(p);
         LOG_I("'%s': %lu victory points, %lu loot", pl->name, (unsigned long)k->vp, (unsigned long)k->loot);
@@ -1289,6 +1317,7 @@ void gcs_pk_destroy(gcs_pk *p)
         return;
     }
     free(p->k);
+    free(p->snapshots);
     free(p->a);
     free(p->b);
     free(p->ml);
@@ -1319,28 +1348,120 @@ void gcs_pk_set_time(gcs_pk *p, long t)
 
 int gcs_pk_profile_count(const gcs_pk *p)
 {
-    return p ? p->nk : 0;
+    int i, count;
+    if (!p) {
+        return 0;
+    }
+    count = p->nk;
+    for (i = 0; i < p->nsnapshots; i++) {
+        if (!kingdom_by_name(p, p->snapshots[i].name)) {
+            count++;
+        }
+    }
+    return count;
 }
 
 int gcs_pk_profile_get(const gcs_pk *p, int index, gcs_pk_profile *out)
 {
-    const kingdom *k;
-    if (!p || !out || index < 0 || index >= p->nk) {
+    const kingdom *k = NULL;
+    const save_snapshot *snapshot = NULL;
+    int i;
+    if (!p || !out || index < 0) {
         return -1;
     }
-    k = &p->k[index];
-    out->name = k->name;
-    out->has_summary = k->has_summary;
-    out->vp = k->vp;
-    out->loot = k->loot;
-    out->peak_vp = k->peak_vp;
-    out->peak_loot = k->peak_loot;
-    out->monthly_vp = k->monthly_vp;
-    out->monthly_loot = k->monthly_loot;
-    out->has_monthly_loot = k->has_monthly_loot;
-    out->ranking_month = k->ranking_month;
-    out->history = k->history;
-    out->nhistory = k->nhistory;
+    if (index < p->nk) {
+        k = &p->k[index];
+        snapshot = snapshot_by_name(p, k->name);
+    } else {
+        index -= p->nk;
+        for (i = 0; i < p->nsnapshots; i++) {
+            if (!kingdom_by_name(p, p->snapshots[i].name) && index-- == 0) {
+                snapshot = &p->snapshots[i];
+                break;
+            }
+        }
+        if (!snapshot) {
+            return -1;
+        }
+    }
+    memset(out, 0, sizeof(*out));
+    out->name = k ? k->name : snapshot->name;
+    if (k) {
+        out->has_summary = k->has_summary;
+        out->vp = k->vp;
+        out->loot = k->loot;
+        out->peak_vp = k->peak_vp;
+        out->peak_loot = k->peak_loot;
+        out->monthly_vp = k->monthly_vp;
+        out->monthly_loot = k->monthly_loot;
+        out->has_monthly_loot = k->has_monthly_loot;
+        out->ranking_month = k->ranking_month;
+        out->history = k->history;
+        out->nhistory = k->nhistory;
+    }
+    out->has_save = snapshot != NULL;
+    out->has_stats = out->has_summary || out->has_save;
+    out->stats_from_save = snapshot && !snapshot->summary_after_save;
+    if (snapshot) {
+        time_t t = (time_t)snapshot->modified;
+        struct tm *utc = gmtime(&t);
+        int month = utc ? (utc->tm_year + 1900) * 100 + utc->tm_mon + 1 : 0;
+        out->save_modified = snapshot->modified;
+        out->unit_count = snapshot->unit_count;
+        out->unit_level = snapshot->unit_level;
+        if (out->stats_from_save) {
+            out->vp = snapshot->vp;
+            out->loot = snapshot->loot;
+        }
+        if (!out->has_summary || snapshot->vp > out->peak_vp) {
+            out->peak_vp = snapshot->vp;
+        }
+        if (!out->has_summary || snapshot->loot > out->peak_loot) {
+            out->peak_loot = snapshot->loot;
+        }
+        if (month && month > out->ranking_month) {
+            out->ranking_month = month;
+            out->monthly_vp = snapshot->vp;
+            out->monthly_loot = snapshot->loot;
+            out->has_monthly_loot = 1;
+        } else if (month && month == out->ranking_month) {
+            if (snapshot->vp > out->monthly_vp) {
+                out->monthly_vp = snapshot->vp;
+            }
+            if (!out->has_monthly_loot || snapshot->loot > out->monthly_loot) {
+                out->monthly_loot = snapshot->loot;
+            }
+            out->has_monthly_loot = 1;
+        }
+    }
+    return 0;
+}
+
+int gcs_pk_set_save_snapshot(gcs_pk *p, const char *name, gc_u32 vp, gc_u32 loot,
+                             unsigned unit_count, unsigned unit_level, long modified)
+{
+    save_snapshot *snapshot;
+    if (!p || !name || !name[0] || strlen(name) > GCSP_MAX_NAME || unit_count > 50 || modified <= 0) {
+        return -1;
+    }
+    snapshot = snapshot_by_name(p, name);
+    if (!snapshot) {
+        if (grow((void **)&p->snapshots, &p->capsnapshots, p->nsnapshots + 1, sizeof(*snapshot)) != 0) {
+            return -1;
+        }
+        snapshot = &p->snapshots[p->nsnapshots++];
+        memset(snapshot, 0, sizeof(*snapshot));
+        copy_name(snapshot->name, name);
+    }
+    snapshot->summary_after_save = 0;
+    snapshot->vp = vp;
+    snapshot->loot = loot;
+    snapshot->unit_count = unit_count;
+    snapshot->unit_level = unit_level;
+    snapshot->modified = modified;
+    if (p->changed) {
+        p->changed(p->changed_ctx);
+    }
     return 0;
 }
 

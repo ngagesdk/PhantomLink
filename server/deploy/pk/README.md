@@ -29,9 +29,9 @@ The endpoint exposes player names, Arena profile quotes, VP, loot and auction
 information without its own authentication or TLS. Enable it only with appropriate
 permission and on a trusted network or behind a secured reverse proxy. The game server's
 existing direct listener settings control its network exposure. Until a game
-sends a summary, VP and loot are unknown, not zero; reported values can be
-stale. `updatedAt` is JSON generation time, not the player's last visit. The
-endpoint returns HTTP 503 and logs an error if generation or writing the output
+sends a summary or a supported save is uploaded, VP and loot are unknown, not
+zero; reported values can be stale. `updatedAt` is JSON generation time, not
+the player's last visit. The endpoint returns HTTP 503 and logs an error if generation or writing the output
 file fails, or the JSON exceeds 60,000 bytes. It does not expose the state file
 or pending messages.
 
@@ -50,12 +50,31 @@ remain unavailable. The quote comes from the matching Arena account profile,
 not the game summary; missing or empty quotes are unavailable. This does not
 recreate the original site's complete data collection or functionality.
 
+POSIX server builds require zlib development headers and library. When save sync
+is enabled, the server also reads validated plain PhantomKingdom `save.dat`
+files from the account's synced ZIP at startup and after a successful
+upload. This publishes VP, loot, total unit count and the game's aggregate unit
+level; these are save snapshots, not guaranteed current values or PvP counts.
+`saveUploadedAt` is the archive's server-side modification time, not when the
+player saved. `statsSource` identifies whether VP and loot come from a synced
+save or game summary. At startup a usable save takes precedence over an existing
+summary because old summaries have no reliable timestamp; afterward the most
+recently received supported save or game summary wins. Unit values always come
+from the last usable save. Unsupported encrypted phone saves, invalid archives,
+and saves with invalid checksums are ignored and logged. Sync is optional and
+original N-Gage protocol and game state are unchanged. Only derived statistics
+are published, not the archive or device identity. Enable the public site only
+with players' permission, including permission to publish save-derived statistics.
+
 ## Approximate ranking rules
 
 The server records each summary's VP and loot balance. Higher composite scores
 rank first; equal scores share a competition rank (1, 1, 3), with names in
-bytewise order within ties. A player without a summary is not ranked. Both
-input peaks are shown with each score; they may come from different reports.
+bytewise order within ties. A player without a summary or usable save is not
+ranked. Rankings combine the existing summary peaks with the latest usable save
+snapshot; older overwritten saves are not preserved as historical peaks. A save
+contributes to the month of its upload, which may differ from when it was played.
+Both input peaks are shown with each score; they may come from different reports.
 The following integer formulas are design choices, not recovered game rules:
 
 - **All-Time Owners:** `1000 * peak VP + floor(peak loot / 1000)`.

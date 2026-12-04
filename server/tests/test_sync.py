@@ -4,12 +4,16 @@ import base64
 import concurrent.futures
 import hashlib
 import http.client
+import io
+import json
 import os
 import shutil
 import socket
 import subprocess
 import sys
 import time
+import zipfile
+import zlib
 from pathlib import Path
 
 SERVER = os.path.abspath(sys.argv[1])
@@ -52,9 +56,10 @@ def raw(p, data):
         return int(response.split(b" ", 2)[1])
 
 
-def start(p, bridge, accounts, directory):
+def start(p, bridge, accounts, directory, extra=()):
     args = [SERVER, "--port=" + str(bridge), "--discovery=0", "--status_interval=0",
             "--arena_accounts=" + str(accounts), "--sync_dir=" + str(directory), "--sync_port=" + str(p)]
+    args.extend(extra)
     proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(100):
         if proc.poll() is not None:
@@ -73,6 +78,19 @@ def stop(proc):
     proc.terminate()
     proc.wait(timeout=10)
     assert proc.returncode == 0, proc.returncode
+
+
+def save_archive(vp, loot, units, level, compression):
+    save = bytearray(0x2958)
+    save[0], save[3] = units, level
+    save[9:12] = vp.to_bytes(3, "big")
+    save[12:15] = loot.to_bytes(3, "big")
+    save[-4:] = zlib.crc32(save[:-4]).to_bytes(4, "little")
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", compression=compression) as z:
+        z.writestr("save.dat", save)
+        z.writestr("identity.cfg", "imei=000000000000000\n")
+    return archive.getvalue()
 
 
 def main():
@@ -177,6 +195,35 @@ def main():
         proc = start(p, bridge, accounts, directory)
         assert request(p)[0] == 500
         assert request(p, "PUT", body=b"x", headers={"If-None-Match": "*"})[0] == 500
+        stop(proc)
+        proc = None
+
+        # A plain save is a website-only snapshot, including after server restart.
+        bob.unlink()
+        web = ROOT / "web"
+        web.mkdir()
+        pk_data = ROOT / "pk.dat"
+        pk_data.write_text("N\t1\nK\tAlice\t-1\t00000000\t70\t36220\t0\t" + "00" * 112 + "\n")
+        alice.write_bytes((1).to_bytes(8, "big") + save_archive(200, 149460, 12, 8, zipfile.ZIP_STORED))
+        options = ["--pk_web_root=" + str(web), "--pk_data=" + str(pk_data)]
+        proc = start(p, bridge, accounts, directory, options)
+        def player():
+            snapshot = json.loads((web / "data.json").read_text())
+            return next(x for x in snapshot["players"] if x["name"] == "Alice"), snapshot
+        entry, snapshot = player()
+        assert (entry["victoryPoints"], entry["loot"], entry["unitCount"], entry["unitLevel"], entry["statsSource"]) == (200, 149460, 12, 8, "synced-save")
+        assert entry["saveUploadedAt"] and snapshot["leaderboards"]["allTimeOwners"]["entries"][0]["peakLoot"] == 149460
+        new_save = save_archive(205, 152950, 13, 9, zipfile.ZIP_DEFLATED)
+        assert request(p, "PUT", body=new_save, headers={"If-Match": '"1"'})[0] == 200
+        entry, _ = player()
+        assert (entry["victoryPoints"], entry["loot"], entry["unitCount"]) == (205, 152950, 13)
+        assert request(p, "PUT", body=b"invalid", headers={"If-Match": '"2"'})[0] == 200
+        entry, _ = player()
+        assert (entry["victoryPoints"], entry["loot"]) == (205, 152950)
+        stop(proc)
+        proc = start(p, bridge, accounts, directory, options)
+        entry, _ = player()
+        assert (entry["victoryPoints"], entry["loot"], entry["statsSource"]) == (70, 36220, "game-summary")
         stop(proc)
         proc = None
         print("sync integration tests passed")

@@ -1160,9 +1160,50 @@ static void test_ranking_observations(void)
     teardown();
 }
 
+static void test_save_snapshots(void)
+{
+    gcs_pk_profile profile;
+    gcs_pk_stats before, after;
+    setup();
+    gcs_pk_set_time(K, 1798761599L);
+    ranking_summary(&P[0], 70, 36220);
+    gcs_pk_get_stats(K, &before);
+    CHECK_EQ(gcs_pk_set_save_snapshot(K, "Alice", 200, 149460, 12, 8, 1798761599L), 0);
+    CHECK_EQ(gcs_pk_set_save_snapshot(K, "NewPlayer", 40, 1000, 3, 2, 1798761599L), 0);
+    gcs_pk_get_stats(K, &after);
+    CHECK_EQ(before.kingdoms, after.kingdoms);
+    CHECK_EQ(gcs_pk_profile_count(K), before.kingdoms + 1);
+    CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
+    CHECK(profile.has_summary && profile.has_save && profile.stats_from_save);
+    CHECK_EQ(profile.vp, 200);
+    CHECK_EQ(profile.loot, 149460);
+    CHECK_EQ(profile.unit_count, 12);
+    CHECK_EQ(profile.unit_level, 8);
+    CHECK_EQ(profile.peak_vp, 200);
+    CHECK_EQ(profile.monthly_loot, 149460);
+    ranking_summary(&P[0], 210, 90000);
+    CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
+    CHECK(!profile.stats_from_save);
+    CHECK_EQ(profile.vp, 210);
+    CHECK_EQ(profile.loot, 90000);
+    CHECK_EQ(profile.peak_loot, 149460);
+    CHECK_EQ(gcs_pk_set_save_snapshot(K, "Alice", 211, 80000, 13, 9, 1798761600L), 0);
+    CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
+    CHECK(profile.stats_from_save);
+    CHECK_EQ(profile.vp, 211);
+    CHECK_EQ(profile.ranking_month, 202701);
+    CHECK_EQ(profile.monthly_loot, 80000);
+    CHECK_EQ(gcs_pk_profile_get(K, before.kingdoms, &profile), 0);
+    CHECK(!profile.has_summary && profile.has_save && profile.has_stats);
+    CHECK_EQ(profile.loot, 1000);
+    CHECK_EQ(gcs_pk_set_save_snapshot(K, "Alice", 0, 0, 51, 0, 1798761599L), -1);
+    teardown();
+}
+
 int main(int argc, char **argv)
 {
     g_verbose = argc > 1 && !strcmp(argv[1], "-v");
+    RUN(test_save_snapshots);
     RUN(test_ranking_observations);
     RUN(test_kingdoms);
     RUN(test_relay);

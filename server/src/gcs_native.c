@@ -1103,7 +1103,7 @@ static int pk_rank_board(gcs_native *n, sbuf *b, int board, int month)
             free(entries);
             return -1;
         }
-        if (!p.has_summary || (board == 1 && (p.ranking_month != month || !p.has_monthly_loot))) {
+        if (!p.has_stats || (board == 1 && (p.ranking_month != month || !p.has_monthly_loot))) {
             continue;
         }
         entries[used].name = p.name;
@@ -1181,14 +1181,34 @@ static int pk_json(gcs_native *n, sbuf *b)
         sb_str(b, ",\"name\":");
         pk_json_string(b, p.name, 0);
         sb_str(b, ",\"topUnit\":null,\"loot\":");
-        if (p.has_summary) {
+        if (p.has_stats) {
             sb_fmt(b, "%lu", (unsigned long)p.loot);
         } else {
             sb_str(b, "null");
         }
         sb_str(b, ",\"victoryPoints\":");
-        if (p.has_summary) {
+        if (p.has_stats) {
             sb_fmt(b, "%lu", (unsigned long)p.vp);
+        } else {
+            sb_str(b, "null");
+        }
+        sb_str(b, ",\"statsSource\":");
+        sb_str(b, p.has_stats ? (p.stats_from_save ? "\"synced-save\"" : "\"game-summary\"") : "null");
+        sb_str(b, ",\"saveUploadedAt\":");
+        if (p.has_save && pk_timestamp(p.save_modified, stamp, sizeof(stamp))) {
+            sb_fmt(b, "\"%s\"", stamp);
+        } else {
+            sb_str(b, "null");
+        }
+        sb_str(b, ",\"unitCount\":");
+        if (p.has_save) {
+            sb_fmt(b, "%u", p.unit_count);
+        } else {
+            sb_str(b, "null");
+        }
+        sb_str(b, ",\"unitLevel\":");
+        if (p.has_save) {
+            sb_fmt(b, "%u", p.unit_level);
         } else {
             sb_str(b, "null");
         }

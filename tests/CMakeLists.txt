@@ -22,6 +22,11 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 if(NOT WIN32)
     add_compile_definitions(_POSIX_C_SOURCE=200809L)
+    find_package(ZLIB REQUIRED)
+    add_executable(test_pk_save ${ROOT}/server/tests/test_pk_save.c ${ROOT}/server/src/gcs_pk_save.c)
+    target_include_directories(test_pk_save PRIVATE ${ROOT}/server/src)
+    target_link_libraries(test_pk_save PRIVATE ZLIB::ZLIB)
+    add_test(NAME server_pk_save COMMAND test_pk_save)
 endif()
 
 add_library(gc_protocol STATIC ${ROOT}/protocol/src/gc_codec.c ${ROOT}/protocol/src/gc_link.c ${ROOT}/protocol/src/gc_msg.c

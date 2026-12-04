@@ -14,6 +14,12 @@ gcs_sync *gcs_sync_create(unsigned port, const char *directory, struct gcs_accou
     (void)accounts;
     return NULL;
 }
+void gcs_sync_set_save_listener(gcs_sync *s, gcs_sync_save_fn fn, void *ctx)
+{
+    (void)s;
+    (void)fn;
+    (void)ctx;
+}
 void gcs_sync_poll(gcs_sync *s, gc_u32 now)
 {
     (void)s;
@@ -79,6 +85,8 @@ struct gcs_sync
     struct gcs_accounts *accounts;
     gcs_sync_log_fn log;
     void *log_ctx;
+    gcs_sync_save_fn save_listener;
+    void *save_ctx;
     gc_u32 now;
     gc_u32 global_since;
     unsigned global_fails;
@@ -610,6 +618,14 @@ static void execute(gcs_sync *s, client *c)
         return;
     }
     slog(s, 2, "sync: '%s' stored revision %" PRIu64 " (%zu bytes)", c->account, newrev, c->length);
+    if (s->save_listener) {
+        struct stat saved;
+        if (fstatat(s->dir, name, &saved, AT_SYMLINK_NOFOLLOW) == 0 && S_ISREG(saved.st_mode)) {
+            s->save_listener(s->save_ctx, c->account, c->in + c->head, c->length, (long)saved.st_mtime);
+        } else {
+            slog(s, 1, "sync: cannot stat stored archive for '%s'", c->account);
+        }
+    }
     response(c, exists ? 200 : 201, exists ? "OK" : "Created", newrev, NULL, 0);
 }
 
@@ -741,6 +757,55 @@ gcs_sync *gcs_sync_create(unsigned port, const char *directory, struct gcs_accou
 fail:
     gcs_sync_destroy(s);
     return NULL;
+}
+
+void gcs_sync_set_save_listener(gcs_sync *s, gcs_sync_save_fn fn, void *ctx)
+{
+    int i;
+    if (!s) {
+        return;
+    }
+    s->save_listener = fn;
+    s->save_ctx = ctx;
+    if (!fn) {
+        return;
+    }
+    for (i = 0; i < gcs_accounts_count(s->accounts); i++) {
+        const char *account = gcs_accounts_name_at(s->accounts, i);
+        char name[2 * GCSA_MAX_NAME + 1];
+        struct stat st;
+        unsigned char revision[8], *body;
+        size_t len;
+        int fd, j, valid_revision = 0;
+        account_file(account, name);
+        fd = openat(s->dir, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+        if (fd < 0) {
+            if (errno != ENOENT) {
+                slog(s, 1, "sync: cannot open stored archive for '%s'", account);
+            }
+            continue;
+        }
+        if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 8 ||
+            st.st_size > (off_t)(SYNC_LIMIT + 8) || !read_all(fd, revision, sizeof(revision))) {
+            slog(s, 1, "sync: invalid stored archive for '%s'", account);
+            close(fd);
+            continue;
+        }
+        for (j = 0; j < 8; j++) {
+            valid_revision |= revision[j];
+        }
+        len = (size_t)st.st_size - 8;
+        body = (unsigned char *)malloc(len ? len : 1);
+        if (!valid_revision || !body || !read_all(fd, body, len)) {
+            slog(s, 1, "sync: cannot read stored archive for '%s'", account);
+            free(body);
+            close(fd);
+            continue;
+        }
+        close(fd);
+        fn(ctx, account, body, len, (long)st.st_mtime);
+        free(body);
+    }
 }
 
 void gcs_sync_poll(gcs_sync *s, gc_u32 now)
