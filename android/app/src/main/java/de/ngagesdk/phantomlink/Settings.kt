@@ -14,7 +14,7 @@ import de.ngagesdk.phantomlink.BridgeConfig
 
 enum class ThemeMode { LIGHT, DARK, SYSTEM }
 
-const val DEFAULT_SERVER_HOST = "ngage.mupf.dev"
+const val DEFAULT_SERVER_HOST = "phantom-kingdom.de"
 
 data class AppSettings(
     /** true = find the server on the local network */

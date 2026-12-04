@@ -30,8 +30,52 @@ dt { font-weight: bold; color: #f2c56b; }
 dd { margin: 0; overflow-wrap: anywhere; }
 li { margin-bottom: .35rem; }
 footer { border-top: 1px solid #603222; color: #cbb8a4; }
+.github-corner svg {
+    clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+.github-corner:hover .octo-arm {
+    animation: octocat-wave 560ms ease-in-out;
+}
+
+@keyframes octocat-wave {
+    0% {
+        transform: rotate(0deg);
+    }
+
+    20% {
+        transform: rotate(-25deg);
+    }
+
+    40% {
+        transform: rotate(10deg);
+    }
+
+    60% {
+        transform: rotate(-25deg);
+    }
+
+    80% {
+        transform: rotate(10deg);
+    }
+
+    100% {
+        transform: rotate(0deg);
+    }
+}
+
 @media (max-width: 40rem) {
   .brand { width: min(15rem, 100%); }
   dl { display: block; }
   dd { margin: 0 0 .75rem; }
+}
+
+@media (max-width: 500px) {
+    .github-corner:hover .octo-arm {
+        animation: none;
+    }
+
+    .github-corner .octo-arm {
+        animation: octocat-wave 560ms ease-in-out;
+    }
 }

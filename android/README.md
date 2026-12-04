@@ -22,7 +22,7 @@ phone forwards the game to a PhantomLink server over Wi-Fi or mobile data.
 
 | Setting | gcbridge.ini | Default |
 |---|---|---|
-| Find server automatically / Server address | `server` | auto; manual address defaults to `ngage.mupf.dev` |
+| Find server automatically / Server address | `server` | auto; manual address defaults to `phantom-kingdom.de` |
 | Port | `port` | 9888 |
 | Access key | `key` | `ngage` |
 | Pairing PIN | `pin` | 1234 |

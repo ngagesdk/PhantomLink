@@ -167,4 +167,8 @@ Both [PhantomLink logos](media/) were provided by [Dan Whelan](https://danwhelan
 and are released under the
 [CC0 1.0 Universal license](https://creativecommons.org/publicdomain/zero/1.0/).
 
+The GitHub corner on the Pocket Kingdom leaderboard uses [GitHub Corners](https://github.com/tholman/github-corners)
+by Tim Holman, copyright (c) 2025 Tim Holman, under the
+[MIT License](https://github.com/tholman/github-corners/blob/master/license.md).
+
 [![Co-created with AI](https://madebyhuman.iamjarl.com/badges/co-created-white.svg)](https://madebyhuman.iamjarl.com)
