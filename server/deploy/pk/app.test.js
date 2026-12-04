@@ -55,7 +55,8 @@ test('profile displays all statistics, rankings, five items and five auctions', 
   const content = new Node('div');
   renderProfile(content, data, validateData(data).get('captain-example'));
   const output = text(content);
-  for (const part of ['#1', '#2', '1,500', '1,250', '8,400', 'Lab Level', 'My Throne Room', 'My Vault', 'My Quote', 'Example Knight']) assert.ok(output.includes(part), part);
+  for (const part of ['#1', '#2', '1,500', '1,250', '8,400', 'Lab Level', 'Example Knight']) assert.ok(output.includes(part), part);
+  for (const part of ['My Throne Room', 'My Vault', 'My Quote']) assert.ok(!output.includes(part), part);
   assert.equal(nodes(content, 'li').length, 10);
   assert.ok(output.indexOf('Example Helm') < output.indexOf('Example Axe'));
   assert.match(output, /Example Helm - Sold - Loot: 450/);
@@ -126,12 +127,12 @@ test('bad or inconsistent data is rejected', () => {
 
 test('non-ASCII punctuation and symbols are removed from displayed player text', () => {
   const copy = structuredClone(data);
-  copy.players[0].quote = 'Caf\u00e9\u2014brave\u2026 \ud83d\ude80';
+  copy.players[0].topUnit = 'Caf\u00e9\u2014brave\u2026 \ud83d\ude80';
   const content = new Node('div');
   renderProfile(content, copy, validateData(copy).get('captain-example'));
   assert.match(text(content), /Caf\u00e9brave/);
   assert.doesNotMatch(text(content), /[\u2014\u2026\ud83d\ude80]/u);
-  assert.equal(copy.players[0].quote, 'Caf\u00e9\u2014brave\u2026 \ud83d\ude80');
+  assert.equal(copy.players[0].topUnit, 'Caf\u00e9\u2014brave\u2026 \ud83d\ude80');
 });
 
 test('ties, zero statistics, and unsafe text are handled without HTML interpretation', () => {

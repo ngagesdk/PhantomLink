@@ -268,6 +268,12 @@ gcs_pk_save_result gcs_pk_save_parse(const void *archive, size_t len, gcs_pk_sav
         result.units[i].rank = u[14];
         result.units[i].name_index = (uint16_t)(u[19] | ((uint16_t)u[23] << 8));
     }
+    for (i = 0; i < GCS_PK_SAVE_EQUIP_SLOTS; ++i) {
+        const unsigned char *e = save + 0x1694 + i * 0x10;
+        result.equip[i].kind = e[0];
+        result.equip[i].id = e[1];
+        result.equip[i].rank = e[5];
+    }
     *out = result;
     return GCS_PK_SAVE_OK;
 }

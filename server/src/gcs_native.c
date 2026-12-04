@@ -1214,7 +1214,21 @@ static int pk_json(gcs_native *n, sbuf *b)
         } else {
             sb_str(b, "null");
         }
-        sb_str(b, ",\"pvpUnitsOwned\":null,\"pvpWins\":null,\"pvpLosses\":null,\"skillRating\":null,\"labLevel\":null,\"topItems\":null,\"throneRoom\":null,\"vault\":null,\"quote\":");
+        sb_str(b, ",\"pvpUnitsOwned\":null,\"pvpWins\":null,\"pvpLosses\":null,\"skillRating\":null,\"labLevel\":null,\"topItems\":");
+        if (p.ntop_items > 0) {
+            int t;
+            sb_str(b, "[");
+            for (t = 0; t < p.ntop_items; t++) {
+                if (t) {
+                    sb_str(b, ",");
+                }
+                pk_json_quote(b, p.top_items[t]);
+            }
+            sb_str(b, "]");
+        } else {
+            sb_str(b, "null");
+        }
+        sb_str(b, ",\"throneRoom\":null,\"vault\":null,\"quote\":");
         {
             const char *quote = gcs_accounts_get(n->acc, p.name, "quote");
             if (quote[0]) {

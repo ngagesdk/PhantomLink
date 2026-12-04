@@ -45,6 +45,8 @@ typedef struct
     int summary_after_save;
     gc_u32 vp, loot;
     char top_unit[GCSP_TEXT_MAX + 1], location[GCSP_TEXT_MAX + 1];
+    char top_items[GCSP_TOP_ITEMS][GCSP_TEXT_MAX + 1];
+    int ntop_items;
     long modified;
 } save_snapshot;
 
@@ -1408,6 +1410,8 @@ int gcs_pk_profile_get(const gcs_pk *p, int index, gcs_pk_profile *out)
         int month = utc ? (utc->tm_year + 1900) * 100 + utc->tm_mon + 1 : 0;
         out->top_unit = snapshot->top_unit;
         out->location = snapshot->location;
+        out->top_items = snapshot->top_items;
+        out->ntop_items = snapshot->ntop_items;
         if (out->stats_from_save) {
             out->vp = snapshot->vp;
             out->loot = snapshot->loot;
@@ -1437,9 +1441,11 @@ int gcs_pk_profile_get(const gcs_pk *p, int index, gcs_pk_profile *out)
 }
 
 int gcs_pk_set_save_snapshot(gcs_pk *p, const char *name, gc_u32 vp, gc_u32 loot,
-                             const char *top_unit, const char *location, long modified)
+                             const char *top_unit, const char *location,
+                             const char (*items)[GCSP_TEXT_MAX + 1], int nitems, long modified)
 {
     save_snapshot *snapshot;
+    int i;
     if (!p || !name || !name[0] || strlen(name) > GCSP_MAX_NAME || modified <= 0) {
         return -1;
     }
@@ -1457,6 +1463,10 @@ int gcs_pk_set_save_snapshot(gcs_pk *p, const char *name, gc_u32 vp, gc_u32 loot
     snapshot->loot = loot;
     snprintf(snapshot->top_unit, sizeof(snapshot->top_unit), "%s", top_unit ? top_unit : "");
     snprintf(snapshot->location, sizeof(snapshot->location), "%s", location ? location : "");
+    snapshot->ntop_items = 0;
+    for (i = 0; items && i < nitems && i < GCSP_TOP_ITEMS; i++) {
+        snprintf(snapshot->top_items[snapshot->ntop_items++], GCSP_TEXT_MAX + 1, "%s", items[i]);
+    }
     snapshot->modified = modified;
     if (p->changed) {
         p->changed(p->changed_ctx);

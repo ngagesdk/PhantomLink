@@ -1164,12 +1164,13 @@ static void test_save_snapshots(void)
 {
     gcs_pk_profile profile;
     gcs_pk_stats before, after;
+    const char items[2][GCSP_TEXT_MAX + 1] = { "Iron Sword", "Iron Helm" };
     setup();
     gcs_pk_set_time(K, 1798761599L);
     ranking_summary(&P[0], 70, 36220);
     gcs_pk_get_stats(K, &before);
-    CHECK_EQ(gcs_pk_set_save_snapshot(K, "Alice", 200, 149460, "Orc", "Old Ruins", 1798761599L), 0);
-    CHECK_EQ(gcs_pk_set_save_snapshot(K, "NewPlayer", 40, 1000, NULL, NULL, 1798761599L), 0);
+    CHECK_EQ(gcs_pk_set_save_snapshot(K, "Alice", 200, 149460, "Orc", "Old Ruins", items, 2, 1798761599L), 0);
+    CHECK_EQ(gcs_pk_set_save_snapshot(K, "NewPlayer", 40, 1000, NULL, NULL, NULL, 0, 1798761599L), 0);
     gcs_pk_get_stats(K, &after);
     CHECK_EQ(before.kingdoms, after.kingdoms);
     CHECK_EQ(gcs_pk_profile_count(K), before.kingdoms + 1);
@@ -1178,6 +1179,7 @@ static void test_save_snapshots(void)
     CHECK_EQ(profile.vp, 200);
     CHECK_EQ(profile.loot, 149460);
     CHECK(!strcmp(profile.top_unit, "Orc") && !strcmp(profile.location, "Old Ruins"));
+    CHECK(profile.ntop_items == 2 && !strcmp(profile.top_items[1], "Iron Helm"));
     CHECK_EQ(profile.peak_vp, 200);
     CHECK_EQ(profile.monthly_loot, 149460);
     ranking_summary(&P[0], 210, 90000);
@@ -1186,7 +1188,7 @@ static void test_save_snapshots(void)
     CHECK_EQ(profile.vp, 210);
     CHECK_EQ(profile.loot, 90000);
     CHECK_EQ(profile.peak_loot, 149460);
-    CHECK_EQ(gcs_pk_set_save_snapshot(K, "Alice", 211, 80000, "Ogre", "Lake Silk", 1798761600L), 0);
+    CHECK_EQ(gcs_pk_set_save_snapshot(K, "Alice", 211, 80000, "Ogre", "Lake Silk", NULL, 0, 1798761600L), 0);
     CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
     CHECK(profile.stats_from_save);
     CHECK_EQ(profile.vp, 211);
@@ -1195,7 +1197,7 @@ static void test_save_snapshots(void)
     CHECK_EQ(gcs_pk_profile_get(K, before.kingdoms, &profile), 0);
     CHECK(!profile.has_summary && profile.has_save && profile.has_stats);
     CHECK_EQ(profile.loot, 1000);
-    CHECK_EQ(gcs_pk_set_save_snapshot(K, "Alice", 0, 0, NULL, NULL, 0), -1);
+    CHECK_EQ(gcs_pk_set_save_snapshot(K, "Alice", 0, 0, NULL, NULL, NULL, 0, 0), -1);
     teardown();
 }
 

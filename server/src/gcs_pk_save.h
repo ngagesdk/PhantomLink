@@ -11,6 +11,14 @@ extern "C" {
 
 #define GCS_PK_SAVE_ARCHIVE_MAX (1024u * 1024u)
 #define GCS_PK_SAVE_UNIT_SLOTS  50
+#define GCS_PK_SAVE_EQUIP_SLOTS 100
+
+typedef struct gcs_pk_save_equip
+{
+    uint8_t kind; /* 5 weapon, 6 armour, 7 accessory; 0xff means empty */
+    uint8_t id;   /* record in the kind's section of itemdata.dat */
+    uint8_t rank;
+} gcs_pk_save_equip;
 
 typedef struct gcs_pk_save_unit
 {
@@ -29,6 +37,7 @@ typedef struct gcs_pk_save
     uint16_t kingdom_name_index;
     uint8_t player_name[21]; /* 20 saved bytes plus a terminating zero */
     gcs_pk_save_unit units[GCS_PK_SAVE_UNIT_SLOTS];
+    gcs_pk_save_equip equip[GCS_PK_SAVE_EQUIP_SLOTS];
 } gcs_pk_save;
 
 typedef enum gcs_pk_save_result

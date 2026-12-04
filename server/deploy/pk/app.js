@@ -145,7 +145,7 @@ function renderProfile(content, data, player) {
     definition(details, `${title} (${board.period})`, rank);
     if (entry && entry.peakVictoryPoints !== undefined && entry.peakLoot !== undefined) definition(details, `${title} inputs`, `Peak VP: ${display(entry.peakVictoryPoints)}; peak loot: ${display(entry.peakLoot)}`);
   }
-  for (const [label, key] of [['Skill Rating', 'skillRating'], ['Top Unit', 'topUnit'], ['Victory Points (VP)', 'victoryPoints'], ['Lab Level', 'labLevel'], ['Loot', 'loot'], ['Location', 'location'], ['PvP Units Owned', 'pvpUnitsOwned'], ['PvP Wins', 'pvpWins'], ['PvP Losses', 'pvpLosses'], ['My Throne Room', 'throneRoom'], ['My Vault', 'vault'], ['My Quote', 'quote']]) {
+  for (const [label, key] of [['Skill Rating', 'skillRating'], ['Top Unit', 'topUnit'], ['Victory Points (VP)', 'victoryPoints'], ['Lab Level', 'labLevel'], ['Loot', 'loot'], ['Location', 'location'], ['PvP Units Owned', 'pvpUnitsOwned'], ['PvP Wins', 'pvpWins'], ['PvP Losses', 'pvpLosses']]) {
     definition(details, label, display(player[key]));
   }
   panel.append(details);

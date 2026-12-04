@@ -92,6 +92,8 @@ def save_archive(vp, loot, area, top_type, compression):
     for slot in range(50):
         save[0x34 + slot * 0x20] = 0xff
     save[0x34], save[0x34 + 14] = 1, 5
+    for slot, (kind, item, rank) in enumerate(((5, 1, 2), (6, 0, 7), (7, 2, 7), (5, 0, 1))):
+        save[0x1694 + slot * 16:0x1694 + slot * 16 + 6] = bytes((kind, item, 0, 0, 0, rank))
     save[0x34 + 0x20], save[0x34 + 0x20 + 14] = top_type, 9
     save[-4:] = zlib.crc32(save[:-4]).to_bytes(4, "little")
     archive = io.BytesIO()
@@ -218,6 +220,11 @@ def main():
         game_data.mkdir()
         (game_data / "unit.dat").write_bytes(b"".join(utf16_name(n, 0xa0) for n in ("Alpha", "Beta", "Gamma", "Delta")))
         (game_data / "area.dat").write_bytes(b"".join(utf16_name("Area %d" % (i // 5) if i % 5 == 0 else "x", 48) for i in range(15)))
+        itemdata = bytearray(0x4af0 + 3 * 0x40)
+        for offset, names in ((0x2b70, ("Sword", "Axe")), (0x4770, ("Plate",)), (0x4af0, ("Ring", "Amulet", "Charm"))):
+            for index, name in enumerate(names):
+                itemdata[offset + index * 0x40:offset + (index + 1) * 0x40] = utf16_name(name, 0x40)
+        (game_data / "itemdata.dat").write_bytes(itemdata)
         options = ["--pk_web_root=" + str(web), "--pk_data=" + str(pk_data), "--pk_game_data=" + str(game_data)]
         proc = start(p, bridge, accounts, directory, options)
         def player(loot=None):
@@ -234,6 +241,7 @@ def main():
         entry, snapshot = player(149460)
         assert all(x["name"] != "Ghost" for x in snapshot["players"])
         assert (entry["victoryPoints"], entry["loot"], entry["topUnit"], entry["location"]) == (200, 149460, "Gamma", "Area 2")
+        assert entry["topItems"] == ["Charm", "Plate", "Axe", "Sword"]
         assert snapshot["leaderboards"]["allTimeOwners"]["entries"][0]["peakLoot"] == 149460
         new_save = save_archive(205, 152950, 1, 3, zipfile.ZIP_DEFLATED)
         assert request(p, "PUT", body=new_save, headers={"If-Match": '"1"'})[0] == 200

@@ -200,12 +200,14 @@ static void sync_log(void *ctx, int level, const char *line)
 
 #ifndef _WIN32
 typedef char pk_name[GCSP_TEXT_MAX + 1];
-static pk_name *g_unit_names, *g_area_names;
-static size_t g_unit_name_count, g_area_name_count;
+static pk_name *g_unit_names, *g_area_names, *g_equip_names[3];
+static size_t g_unit_name_count, g_area_name_count, g_equip_name_count[3];
 
-/* Names of a game data file: records of `record` bytes, every `step`-th one
- * starts with a 24 unit UTF-16LE name ended by 0 or 0x1b. */
-static void load_pk_names(const char *dir, const char *file, size_t record, size_t step, pk_name **names, size_t *count)
+/* Names of a game data file: records of `record` bytes from `start`, every
+ * `step`-th one (at most `max`) starts with a 24 unit UTF-16LE name ended by
+ * 0 or 0x1b. */
+static void load_pk_names(const char *dir, const char *file, size_t start, size_t record, size_t step, size_t max,
+                          pk_name **names, size_t *count)
 {
     char path[512];
     unsigned char *data;
@@ -227,7 +229,7 @@ static void load_pk_names(const char *dir, const char *file, size_t record, size
         return;
     }
     fclose(f);
-    for (n = 0; (n * step + 1) * record <= (size_t)size; n++) {
+    for (n = 0; n < max && start + (n * step + 1) * record <= (size_t)size; n++) {
     }
     *names = (pk_name *)calloc(n ? n : 1, sizeof(**names));
     if (!*names) {
@@ -236,7 +238,7 @@ static void load_pk_names(const char *dir, const char *file, size_t record, size
     }
     *count = n;
     for (i = 0; i < n; i++) {
-        const unsigned char *src = data + i * step * record;
+        const unsigned char *src = data + start + i * step * record;
         size_t j, len = 0;
         for (j = 0; j < 24; j++) {
             unsigned c = src[2 * j] | (src[2 * j + 1] << 8);
@@ -265,7 +267,8 @@ static void sync_save_snapshot(void *ctx, const char *account, const unsigned ch
 {
     gcs_pk_save save;
     const char *top_unit = NULL, *location = NULL;
-    int best = -1, i;
+    pk_name items[GCSP_TOP_ITEMS];
+    int best = -1, i, j, nitems = 0;
     gcs_pk_save_result result = gcs_pk_save_parse(data, len, &save);
     if (result != GCS_PK_SAVE_OK) {
         logmsg(1, "pk: synced save for '%s' ignored (format or validation error %d)", account, (int)result);
@@ -282,7 +285,30 @@ static void sync_save_snapshot(void *ctx, const char *account, const unsigned ch
     if (save.current_area < g_area_name_count) {
         location = g_area_names[save.current_area];
     }
-    if (gcs_pk_set_save_snapshot((gcs_pk *)ctx, account, save.vp, save.loot, top_unit, location, modified) != 0) {
+    /* the five highest ranked weapons, armours and accessories */
+    {
+        int used[GCS_PK_SAVE_EQUIP_SLOTS] = { 0 };
+        for (j = 0; j < GCSP_TOP_ITEMS; j++) {
+            int pick = -1;
+            for (i = 0; i < GCS_PK_SAVE_EQUIP_SLOTS; i++) {
+                const gcs_pk_save_equip *e = &save.equip[i];
+                if (used[i] || e->kind < 5 || e->kind > 7 || e->id >= g_equip_name_count[e->kind - 5]) {
+                    continue;
+                }
+                if (pick < 0 || e->rank > save.equip[pick].rank ||
+                    (e->rank == save.equip[pick].rank && e->id > save.equip[pick].id)) {
+                    pick = i;
+                }
+            }
+            if (pick < 0) {
+                break;
+            }
+            used[pick] = 1;
+            memcpy(items[nitems++], g_equip_names[save.equip[pick].kind - 5][save.equip[pick].id], sizeof(pk_name));
+        }
+    }
+    if (gcs_pk_set_save_snapshot((gcs_pk *)ctx, account, save.vp, save.loot, top_unit, location,
+                                 (const char (*)[GCSP_TEXT_MAX + 1]) items, nitems, modified) != 0) {
         logmsg(1, "pk: cannot use synced save for '%s' (invalid account name, timestamp or allocation failure)", account);
     }
 }
@@ -1259,8 +1285,12 @@ int main(int argc, char *argv[])
         }
 #ifndef _WIN32
         if (a.pk_game_data[0]) {
-            load_pk_names(a.pk_game_data, "unit.dat", 0xa0, 1, &g_unit_names, &g_unit_name_count);
-            load_pk_names(a.pk_game_data, "area.dat", 48, 5, &g_area_names, &g_area_name_count);
+            load_pk_names(a.pk_game_data, "unit.dat", 0, 0xa0, 1, (size_t)-1, &g_unit_names, &g_unit_name_count);
+            load_pk_names(a.pk_game_data, "area.dat", 0, 48, 5, (size_t)-1, &g_area_names, &g_area_name_count);
+            /* itemdata.dat sections of weapons, armour and accessories */
+            load_pk_names(a.pk_game_data, "itemdata.dat", 0x2b70, 0x40, 1, 112, &g_equip_names[0], &g_equip_name_count[0]);
+            load_pk_names(a.pk_game_data, "itemdata.dat", 0x4770, 0x40, 1, 14, &g_equip_names[1], &g_equip_name_count[1]);
+            load_pk_names(a.pk_game_data, "itemdata.dat", 0x4af0, 0x40, 1, 85, &g_equip_names[2], &g_equip_name_count[2]);
         }
         gcs_sync_set_save_listener(sync, sync_save_snapshot, gcs_native_pk(gcs_core_native(g_core)));
 #endif

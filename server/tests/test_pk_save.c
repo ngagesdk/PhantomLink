@@ -144,6 +144,9 @@ int main(void)
     save[0x34 + 14] = 5;
     save[0x34 + 19] = 0x67;
     save[0x34 + 23] = 0x45;
+    save[0x1694 + 16 * 3] = 6;
+    save[0x1694 + 16 * 3 + 1] = 9;
+    save[0x1694 + 16 * 3 + 5] = 4;
     checksum_save();
     for (i = 0; i < 6; ++i) {
         make_zip((int)(i & 1), (int)(i / 2), SAVE_SIZE, identity, sizeof(identity) - 1);
@@ -153,6 +156,7 @@ int main(void)
         assert(out.current_area == 17 && out.progress == 7 && out.field_background == 8);
         assert(out.kingdom_name_index == 0x1234 && !strcmp((char *)out.player_name, "example"));
         assert(out.units[0].type == 12 && out.units[0].rank == 5 && out.units[0].name_index == 0x4567);
+        assert(out.equip[3].kind == 6 && out.equip[3].id == 9 && out.equip[3].rank == 4);
         assert(gcs_pk_save_parse(zipbuf, ziplen - 1, &out) == GCS_PK_SAVE_INVALID_ARCHIVE);
     }
     make_zip(1, 1, SAVE_SIZE, identity, sizeof(identity) - 1);
