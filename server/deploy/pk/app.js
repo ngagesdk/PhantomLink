@@ -130,7 +130,7 @@ function definition(list, label, value) {
 function renderProfile(content, data, player) {
   const panel = section(content, player.name);
   const back = element('a', 'Back to leaderboards');
-  back.href = 'index.html';
+  back.href = './';
   panel.append(back);
   const details = element('dl');
   for (const [key, title] of BOARDS) {
