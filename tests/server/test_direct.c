@@ -281,6 +281,10 @@ static void test_direct(void)
             generated[len] = 0;
             CHECK(strstr(generated, "\"players\":[]"));
         }
+        r = get_page(&socks[0], "/pk/");
+        CHECK(strstr(r, "200 OK") && strstr(r, "Content-Type: text/html"));
+        r = get_page(&socks[0], "/pk-extra/data.json");
+        CHECK(strstr(r, "404 Not Found"));
         r = get_page(&socks[0], "/pk/kingdom-logo-web.png");
         {
             char logo[65536];
@@ -337,7 +341,10 @@ static void test_direct(void)
         CHECK(strstr(r, "\"recentAuctions\":null") && strstr(r, "ties by peak loot"));
         CHECK(strstr(r, "\"pvpUnitsOwned\":null,\"pvpWins\":null,\"pvpLosses\":null"));
         CHECK(strstr(r, "\"playerId\":\"a\\\"b\",\"rank\":1,"));
-        CHECK(strstr(strstr(r, "\"allTimeLooters\""), "\"playerId\":\"a\\\"b\",\"rank\":1,"));
+        {
+            const char *looters = strstr(r, "\"allTimeLooters\"");
+            CHECK(looters && strstr(looters, "\"playerId\":\"a\\\"b\",\"rank\":1,"));
+        }
         CHECK(strstr(r, "\"quote\":null"));
         CHECK_EQ(gcs_accounts_set(gcs_native_accounts(native), "bOB", "quote", "Win \"fair\"\\now\nnext"), 0);
         game->joined(game->ctx, NULL, 78, "Bob");
@@ -373,7 +380,10 @@ static void test_direct(void)
         r = get_page(&socks[0], "/pk/data.json");
         CHECK(strstr(r, "\"loot\":50,\"victoryPoints\":1"));
         CHECK(strstr(r, "\"playerId\":\"bob\",\"rank\":1,"));
-        CHECK(strstr(strstr(r, "\"allTimeLooters\""), "\"playerId\":\"bob\",\"rank\":1,"));
+        {
+            const char *looters = strstr(r, "\"allTimeLooters\"");
+            CHECK(looters && strstr(looters, "\"playerId\":\"bob\",\"rank\":1,"));
+        }
         CHECK(strstr(r, "\"playerId\":\"a\\\"b\",\"rank\":2,"));
         CHECK(strstr(r, "\"playerId\":\"carol\",\"rank\":2,"));
         CHECK(strstr(r, "\"playerId\":\"dave\",\"rank\":4,"));
@@ -389,12 +399,18 @@ static void test_direct(void)
         game->data(game->ctx, NULL, 80, msg, sizeof(msg));
         r = get_page(&socks[0], "/pk/data.json");
         CHECK(strstr(r, "\"playerId\":\"dave\",\"rank\":4,"));
-        CHECK(strstr(strstr(r, "\"allTimeLooters\""), "\"playerId\":\"dave\",\"rank\":1,"));
+        {
+            const char *looters = strstr(r, "\"allTimeLooters\"");
+            CHECK(looters && strstr(looters, "\"playerId\":\"dave\",\"rank\":1,"));
+        }
         memset(msg + 4, 255, 8);
         game->data(game->ctx, NULL, 80, msg, sizeof(msg));
         r = get_page(&socks[0], "/pk/data.json");
         CHECK(strstr(r, "\"playerId\":\"dave\",\"rank\":1,"));
-        CHECK(strstr(strstr(r, "\"allTimeLooters\""), "\"playerId\":\"dave\",\"rank\":1,"));
+        {
+            const char *looters = strstr(r, "\"allTimeLooters\"");
+            CHECK(looters && strstr(looters, "\"playerId\":\"dave\",\"rank\":1,"));
+        }
         r = get_page(&socks[0], "/pk/serve.py");
         CHECK(strstr(r, "404 Not Found") != NULL);
     }

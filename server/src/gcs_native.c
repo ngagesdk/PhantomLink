@@ -1513,7 +1513,7 @@ static int http_input(gcs_native *n, conn *c)
         copy_str(base, path, sizeof(base));
         base[strcspn(base, ";?")] = 0;
         bl = strlen(base);
-        if (!strncmp(base, "/pk/", 16)) {
+        if (!strncmp(base, "/pk/", sizeof("/pk/") - 1)) {
             pk_web_answer(n, c, base, !strncmp(first, "GET ", 4));
             return 1;
         }
