@@ -809,10 +809,21 @@ static void snap_msg(gc_u16 flags, gc_u8 seq, gc_u8 op, const gc_u8 *p, size_t n
     gcs_snap_input(S, &N.key, SRV, GCSS_PORT, 5000, d, len + 4, 1000);
 }
 
+static void ranking_summary_in_room(gcs_pk *pk, gcs_snap *snap, gc_u32 uid, gc_u32 vp, gc_u32 loot)
+{
+    gc_u8 m[112];
+    memset(m, 0, sizeof(m));
+    m[0] = GCSP_SUMMARY;
+    put32(m + 4, vp);
+    put32(m + 8, loot);
+    gcs_pk_game(pk)->data(pk, snap, uid, m, sizeof(m));
+}
+
 static void test_snap(void)
 {
     gcs_snap_io io;
     gcs_pk *pk;
+    gcs_pk_profile profile;
     gc_u8 p[132];
     int i, k, found = 0;
     memset(&io, 0, sizeof(io));
@@ -896,6 +907,8 @@ static void test_snap(void)
                 gcs_pk_game(pk)->data(pk, S, N.uid, registration, sizeof(registration));
                 CHECK_EQ(gcs_pk_online_get(pk, 0, &user), 0);
                 CHECK(user.mode && !strcmp(user.mode, "Scrimmage"));
+                ranking_summary_in_room(pk, S, N.uid, 1000, 900);
+                CHECK_EQ(gcs_pk_profile_count(pk), 0);
             }
             snap_msg(0x8000, 7, GCSS_OP_LEAVE, p, 4);
             CHECK_EQ(gcs_pk_online_count(pk), 0);
@@ -974,6 +987,26 @@ static void test_snap(void)
                 gcs_pk_game(pk)->data(pk, S, N.uid, registration, sizeof(registration));
                 CHECK_EQ(gcs_pk_online_get(pk, 0, &user), 0);
                 CHECK(user.mode && !strcmp(user.mode, "Ranked"));
+                gcs_pk_set_time(pk, 1798761599L);
+                ranking_summary_in_room(pk, S, N.uid, 100, 500);
+                ranking_summary_in_room(pk, S, N.uid, 60, 200);
+                CHECK_EQ(gcs_pk_profile_get(pk, 0, &profile), 0);
+                CHECK(profile.has_summary);
+                CHECK_EQ(profile.vp, 60);
+                CHECK_EQ(profile.peak_vp, 100);
+                CHECK_EQ(profile.peak_loot, 500);
+                CHECK_EQ(profile.monthly_vp, 100);
+                CHECK_EQ(profile.monthly_loot, 500);
+                CHECK_EQ(profile.ranking_month, 202612);
+                gcs_pk_set_time(pk, 1798761600L);
+                ranking_summary_in_room(pk, S, N.uid, 70, 600);
+                ranking_summary_in_room(pk, S, N.uid, 80, 400);
+                CHECK_EQ(gcs_pk_profile_get(pk, 0, &profile), 0);
+                CHECK_EQ(profile.monthly_vp, 80);
+                CHECK_EQ(profile.monthly_loot, 600);
+                CHECK_EQ(profile.ranking_month, 202701);
+                CHECK_EQ(profile.peak_vp, 100);
+                CHECK_EQ(profile.peak_loot, 600);
             }
         }
     }
@@ -1041,6 +1074,10 @@ static void test_snap(void)
             gcs_pk_game(pk)->data(pk, S, N.uid, registration, sizeof(registration));
             CHECK_EQ(gcs_pk_online_get(pk, 0, &user), 0);
             CHECK(user.mode == NULL);
+            ranking_summary_in_room(pk, S, N.uid, 1000, 1000);
+            CHECK_EQ(gcs_pk_profile_get(pk, 0, &profile), 0);
+            CHECK_EQ(profile.peak_vp, 100);
+            CHECK_EQ(profile.peak_loot, 600);
         }
     }
 
@@ -1081,56 +1118,8 @@ static void test_ranking_observations(void)
     FILE *f;
     int i;
     setup();
-    gcs_pk_set_time(K, 1798761599L); /* 2026-12-31 UTC */
     ranking_summary(&P[0], 100, 500);
-    ranking_summary(&P[0], 100, 500);
-    ranking_summary(&P[0], 60, 200);
-    CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
-    CHECK_EQ(profile.vp, 60);
-    CHECK_EQ(profile.loot, 200);
-    CHECK_EQ(profile.peak_vp, 100);
-    CHECK_EQ(profile.peak_loot, 500);
-    CHECK_EQ(profile.monthly_vp, 100);
-    CHECK_EQ(profile.monthly_loot, 500);
-    CHECK(profile.has_monthly_loot);
-    CHECK_EQ(profile.ranking_month, 202612);
-    gcs_pk_destroy(K);
-    K = gcs_pk_create(DATA_FILE, io_log, NULL);
-    CHECK(K != NULL);
-    gcs_pk_set_output(K, out, NULL);
-    G = gcs_pk_game(K);
-    G->joined(G->ctx, NULL, P[0].uid, P[0].name);
-    CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
-    CHECK_EQ(profile.peak_vp, 100);
-    CHECK_EQ(profile.peak_loot, 500);
-    CHECK_EQ(profile.monthly_vp, 100);
-    CHECK_EQ(profile.monthly_loot, 500);
-    CHECK(profile.has_monthly_loot);
-    CHECK_EQ(profile.ranking_month, 202612);
-    gcs_pk_set_time(K, 1798761600L); /* 2027-01-01 UTC */
-    ranking_summary(&P[0], 70, 600);
-    ranking_summary(&P[0], 80, 400);
-    CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
-    CHECK_EQ(profile.monthly_vp, 80);
-    CHECK_EQ(profile.monthly_loot, 600);
-    CHECK_EQ(profile.ranking_month, 202701);
-    CHECK_EQ(profile.peak_vp, 100);
-    CHECK_EQ(profile.peak_loot, 600);
-    gcs_pk_set_time(K, 1798761599L);
-    ranking_summary(&P[0], 200, 300);
-    CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
-    CHECK_EQ(profile.ranking_month, 202701);
-    CHECK_EQ(profile.monthly_vp, 80);
-    CHECK_EQ(profile.monthly_loot, 600);
-    CHECK_EQ(profile.peak_vp, 200);
-    gcs_pk_set_time(K, 1801440000L); /* 2027-02-01 UTC */
-    ranking_summary(&P[0], 0, 0);
-    CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
-    CHECK_EQ(profile.ranking_month, 202702);
-    CHECK_EQ(profile.monthly_vp, 0);
-    CHECK_EQ(profile.monthly_loot, 0);
-    CHECK(profile.has_monthly_loot);
-    CHECK_EQ(profile.peak_vp, 200);
+    CHECK_EQ(gcs_pk_profile_count(K), 0);
     teardown();
 
     f = fopen(DATA_FILE, "w");
@@ -1146,6 +1135,14 @@ static void test_ranking_observations(void)
     fclose(f);
     K = gcs_pk_create(DATA_FILE, io_log, NULL);
     CHECK(K != NULL);
+    CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
+    CHECK_EQ(profile.peak_vp, 42);
+    CHECK_EQ(profile.peak_loot, 99);
+    CHECK_EQ(profile.ranking_month, 0);
+    CHECK(!profile.has_monthly_loot);
+    G = gcs_pk_game(K);
+    G->joined(G->ctx, NULL, P[0].uid, P[0].name);
+    ranking_summary(&P[0], 50, 25);
     CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
     CHECK_EQ(profile.peak_vp, 42);
     CHECK_EQ(profile.peak_loot, 99);
@@ -1175,9 +1172,9 @@ static void test_ranking_observations(void)
     CHECK_EQ(profile.monthly_vp, 90);
     ranking_summary(&P[0], 50, 25);
     CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
-    CHECK(profile.has_monthly_loot);
+    CHECK(!profile.has_monthly_loot);
     CHECK_EQ(profile.monthly_vp, 90);
-    CHECK_EQ(profile.monthly_loot, 25);
+    CHECK_EQ(profile.monthly_loot, 0);
     teardown();
 }
 
@@ -1196,7 +1193,7 @@ static void test_save_snapshots(void)
     CHECK_EQ(before.kingdoms, after.kingdoms);
     CHECK_EQ(gcs_pk_profile_count(K), before.kingdoms + 1);
     CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
-    CHECK(profile.has_summary && profile.has_save && profile.stats_from_save);
+    CHECK(!profile.has_summary && profile.has_save && profile.stats_from_save);
     CHECK_EQ(profile.vp, 200);
     CHECK_EQ(profile.loot, 149460);
     CHECK(!strcmp(profile.top_unit, "Orc") && !strcmp(profile.location, "Old Ruins"));
@@ -1205,9 +1202,9 @@ static void test_save_snapshots(void)
     CHECK_EQ(profile.monthly_loot, 149460);
     ranking_summary(&P[0], 210, 90000);
     CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
-    CHECK(!profile.stats_from_save);
-    CHECK_EQ(profile.vp, 210);
-    CHECK_EQ(profile.loot, 90000);
+    CHECK(!profile.has_summary && profile.stats_from_save);
+    CHECK_EQ(profile.vp, 200);
+    CHECK_EQ(profile.loot, 149460);
     CHECK_EQ(profile.peak_loot, 149460);
     CHECK_EQ(gcs_pk_set_save_snapshot(K, "Alice", 211, 80000, "Ogre", "Lake Silk", NULL, 0, 1798761600L), 0);
     CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);

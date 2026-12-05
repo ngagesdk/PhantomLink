@@ -385,7 +385,8 @@ static void test_direct(void)
                 fclose(file);
             }
             generated[len] = 0;
-            CHECK(strstr(generated, "\"loot\":340") && strstr(generated, "\"victoryPoints\":12"));
+            CHECK(strstr(generated, "\"players\":[]"));
+            CHECK(!strstr(generated, "\"loot\":340") && !strstr(generated, "\"victoryPoints\":12"));
         }
         r = get_page(&socks[0], "/pk/data.json?fresh=1");
         CHECK(strstr(r, "200 OK") && strstr(r, "application/json") && strstr(r, "Cache-Control: no-store"));

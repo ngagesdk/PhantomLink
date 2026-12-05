@@ -105,14 +105,18 @@ populate markers, even if they provide location names.
 
 Owners are ranked by peak VP and looters by peak loot; the other value breaks ties,
 and equal entries share a competition rank (1, 1, 3). The monthly board uses the
-current UTC month. Rankings are approximations, not the original game's, and the
-site shows no scores or methods.
+current UTC month. Only summary reports received while the player is in the Ranked
+room update the tracked rankings. Scrimmage, Auction, and unknown-room reports are
+ignored. Rankings are approximations, not the original game's, and the site shows
+no scores or methods.
 
 Loot is a balance, not cumulative loot earned or stolen; spending and other
 sources affect it. VP is a broad progress indicator, not a confirmed PvP win
-count. Earlier peaks cannot be reconstructed: existing saved summaries initialize
-all-time peaks. Monthly loot tracking starts with the first report after this
-version is deployed; an existing monthly VP peak remains valid in its month.
+count. Earlier peaks cannot be reconstructed. Existing saved summaries and
+synced-save snapshots have no mode provenance, so their values can still appear in
+rankings until replaced by Ranked reports; this also applies to snapshots synced
+after this change. Monthly loot tracking starts with the first Ranked report after
+this version is deployed; an existing monthly VP peak remains valid in its month.
 Reports can be stale or miss activity between reports. A backwards clock does
 not overwrite a later monthly observation; correct the clock to restore normal
 monthly tracking. Players may submit unverified values and rankings are not

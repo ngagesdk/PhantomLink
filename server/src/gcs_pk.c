@@ -1088,7 +1088,13 @@ static void on_mylist(gcs_pk *p, gcs_snap *s, player *pl, const gc_u8 *d)
 
 static void on_summary(gcs_pk *p, gcs_snap *s, player *pl, const gc_u8 *d)
 {
-    kingdom *k = kingdom_get(p, pl->name);
+    kingdom *k;
+    if (!pl->mode || strcmp(pl->mode, "Ranked")) {
+        LOG_D("'%s': ignoring summary outside Ranked mode", pl->name);
+        answer4(p, s, pl->uid, GCSP_ANSWER | GCSP_SUMMARY, d[1], 0);
+        return;
+    }
+    k = kingdom_get(p, pl->name);
     if (k) {
         time_t t = (time_t)now_s(p);
         struct tm *utc = gmtime(&t);
