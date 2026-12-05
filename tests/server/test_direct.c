@@ -15,6 +15,15 @@
 
 #define ACC "test_direct_accounts.txt"
 
+static const char *test_area_name(void *ctx, int area)
+{
+    CHECK(ctx != NULL);
+    if (area == 12) {
+        return "Caf\xc3\xa9 \"Harbor\"";
+    }
+    return area == 13 ? "" : NULL;
+}
+
 typedef struct
 {
     char rx[65536];
@@ -305,6 +314,26 @@ static void test_direct(void)
         CHECK(gcs_accounts_exists(gcs_native_accounts(native), "A\"B", NULL));
         CHECK(gcs_accounts_exists(gcs_native_accounts(native), "Carol", NULL));
         CHECK(gcs_accounts_exists(gcs_native_accounts(native), "Dave", NULL));
+        game->joined(game->ctx, NULL, 77, "A\"B");
+        memset(msg, 0, sizeof(msg));
+        msg[0] = GCSP_REGISTER;
+        msg[2] = 12;
+        game->data(game->ctx, NULL, 77, msg, 24);
+        r = get_page(&socks[0], "/pk/data.json");
+        CHECK(strstr(r, "\"onlineUsers\":[{\"name\":\"A\\\"B\",\"location\":\"Area 12\"}]"));
+        gcs_native_set_pk_area_lookup(native, test_area_name, native);
+        r = get_page(&socks[0], "/pk/data.json");
+        CHECK(strstr(r, "\"onlineUsers\":[{\"name\":\"A\\\"B\",\"location\":\"Caf\xc3\xa9 \\\"Harbor\\\"\"}]"));
+        msg[0] = GCSP_MOVE;
+        msg[2] = 13;
+        game->data(game->ctx, NULL, 77, msg, 20);
+        r = get_page(&socks[0], "/pk/data.json");
+        CHECK(strstr(r, "\"location\":\"Area 13\""));
+        msg[2] = 14;
+        game->data(game->ctx, NULL, 77, msg, 20);
+        r = get_page(&socks[0], "/pk/data.json");
+        CHECK(strstr(r, "\"location\":\"Area 14\""));
+        game->left(game->ctx, NULL, 77);
         game->joined(game->ctx, NULL, 77, "A\"B");
         memset(msg, 0, sizeof(msg));
         msg[0] = GCSP_SUMMARY;

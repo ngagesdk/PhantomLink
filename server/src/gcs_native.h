@@ -74,6 +74,9 @@ void gcs_native_set_www_root(gcs_native *n, const char *dir);
  *  using assets from dir and writing generated data.json there; NULL or empty
  *  disables it. */
 void gcs_native_set_pk_web_root(gcs_native *n, const char *dir);
+/** Resolve live Pocket Kingdom area IDs to UTF-8 names; NULL or empty means unknown.
+ *  The callback and context must remain valid until replaced or the native server is destroyed. */
+void gcs_native_set_pk_area_lookup(gcs_native *n, const char *(*lookup)(void *ctx, int area), void *ctx);
 
 /** A GCN message from a registered peer (key: the core's peer). */
 void gcs_native_input(gcs_native *n, void *key, const gc_u8 *data, size_t len);

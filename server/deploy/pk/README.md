@@ -125,11 +125,13 @@ changing the stored data; letters in other languages are retained. The server
 uses the ASCII-case-insensitive player name as its ID.
 Profile links use `?player=`. `auctionHistoryPartial` indicates that the
 auction results may be incomplete. `onlineUsers` is the current set of players
-registered in a Pocket Kingdom room, excluding players who logged out or left;
-`location` is the current area ID as `Area N`, or null until the game reports
-one. The website displays this table first and refreshes it every 30 seconds.
-Older snapshots without `onlineUsers` show that live presence is unavailable.
-These live areas are independent of save-derived profile locations.
+registered in a Pocket Kingdom room, excluding players who logged out or left.
+Its `location` is the current live area name from `area.dat` in `pk_game_data`,
+or `Area N` if the name is unavailable, or null until the game reports an area.
+The name lookup works without save sync. The website displays this table first
+and refreshes it every 30 seconds. Older snapshots without `onlineUsers` show
+that live presence is unavailable. Live areas may differ from save-derived
+profile locations.
 
 Run `node --test app.test.js` to test the site. The game server tests cover
 collection, persistence and the direct HTTP endpoint.

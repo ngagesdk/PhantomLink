@@ -156,6 +156,8 @@ struct gcs_native
     gc_u32 xmpp_ctr;                /* SegaChat logins */
     char www[256];                  /* device pages folder, "" none */
     char pk_web[256];               /* website assets and data.json output, "" disabled */
+    const char *(*pk_area_lookup)(void *ctx, int area);
+    void *pk_area_ctx;
     gc_u32 now;
     gcs_native_stats st;
 };
@@ -1009,6 +1011,13 @@ void gcs_native_set_pk_web_root(gcs_native *n, const char *dir)
     }
 }
 
+void gcs_native_set_pk_area_lookup(gcs_native *n, const char *(*lookup)(void *ctx, int area), void *ctx)
+{
+    n->pk_area_lookup = lookup;
+    n->pk_area_ctx = ctx;
+    pk_web_refresh(n);
+}
+
 static void pk_json_string(sbuf *b, const char *s, int lower_ascii)
 {
     const unsigned char *p = (const unsigned char *)s;
@@ -1282,6 +1291,7 @@ static int pk_json(gcs_native *n, sbuf *b)
     sb_str(b, "],\"onlineUsers\":[");
     for (i = 0, listed = 0; i < online_count; i++) {
         gcs_pk_online_user user;
+        const char *area_name;
         if (gcs_pk_online_get(n->pk, i, &user) != 0) {
             return -1;
         }
@@ -1294,7 +1304,10 @@ static int pk_json(gcs_native *n, sbuf *b)
         sb_str(b, "{\"name\":");
         pk_json_string(b, user.name, 0);
         sb_str(b, ",\"location\":");
-        if (user.area >= 0) {
+        area_name = user.area >= 0 && n->pk_area_lookup ? n->pk_area_lookup(n->pk_area_ctx, user.area) : NULL;
+        if (area_name && area_name[0]) {
+            pk_json_quote(b, area_name);
+        } else if (user.area >= 0) {
             sb_fmt(b, "\"Area %d\"", user.area);
         } else {
             sb_str(b, "null");

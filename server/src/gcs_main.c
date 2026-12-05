@@ -57,8 +57,8 @@ static int sock_err(void) { return errno; }
 #include "gcs_direct.h"
 #include "gcs_native.h"
 #include "gcs_sync.h"
-#ifndef _WIN32
 #include "gcs_pk.h"
+#ifndef _WIN32
 #include "gcs_pk_save.h"
 #endif
 #include <errno.h>
@@ -198,10 +198,13 @@ static void sync_log(void *ctx, int level, const char *line)
     }
 }
 
-#ifndef _WIN32
 typedef char pk_name[GCSP_TEXT_MAX + 1];
-static pk_name *g_unit_names, *g_area_names, *g_equip_names[3];
-static size_t g_unit_name_count, g_area_name_count, g_equip_name_count[3];
+static pk_name *g_area_names;
+static size_t g_area_name_count;
+#ifndef _WIN32
+static pk_name *g_unit_names, *g_equip_names[3];
+static size_t g_unit_name_count, g_equip_name_count[3];
+#endif
 
 /* Names of a game data file: records of `record` bytes from `start`, every
  * `step`-th one (at most `max`) starts with a 24 unit UTF-16LE name ended by
@@ -220,10 +223,12 @@ static void load_pk_names(const char *dir, const char *file, size_t start, size_
     }
     if (fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) <= 0 || size > 1024 * 1024 || fseek(f, 0, SEEK_SET) != 0 ||
         !(data = (unsigned char *)malloc((size_t)size))) {
+        logmsg(1, "pk: cannot read or allocate data for %s; names stay unavailable", path);
         fclose(f);
         return;
     }
     if (fread(data, 1, (size_t)size, f) != (size_t)size) {
+        logmsg(1, "pk: cannot read %s; names stay unavailable", path);
         fclose(f);
         free(data);
         return;
@@ -231,8 +236,14 @@ static void load_pk_names(const char *dir, const char *file, size_t start, size_
     fclose(f);
     for (n = 0; n < max && start + (n * step + 1) * record <= (size_t)size; n++) {
     }
-    *names = (pk_name *)calloc(n ? n : 1, sizeof(**names));
+    if (!n) {
+        logmsg(1, "pk: no name records in %s; names stay unavailable", path);
+        free(data);
+        return;
+    }
+    *names = (pk_name *)calloc(n, sizeof(**names));
     if (!*names) {
+        logmsg(1, "pk: cannot allocate names from %s; names stay unavailable", path);
         free(data);
         return;
     }
@@ -263,6 +274,13 @@ static void load_pk_names(const char *dir, const char *file, size_t start, size_
     free(data);
 }
 
+static const char *pk_area_name(void *ctx, int area)
+{
+    (void)ctx;
+    return area >= 0 && (size_t)area < g_area_name_count ? g_area_names[area] : NULL;
+}
+
+#ifndef _WIN32
 static void sync_save_snapshot(void *ctx, const char *account, const unsigned char *data, size_t len, long modified)
 {
     gcs_pk_save save;
@@ -282,9 +300,7 @@ static void sync_save_snapshot(void *ctx, const char *account, const unsigned ch
     if (best >= 0) {
         top_unit = g_unit_names[save.units[best].type];
     }
-    if (save.current_area < g_area_name_count) {
-        location = g_area_names[save.current_area];
-    }
+    location = pk_area_name(NULL, save.current_area);
     /* the five highest ranked weapons, armours and accessories */
     {
         int used[GCS_PK_SAVE_EQUIP_SLOTS] = { 0 };
@@ -1113,7 +1129,7 @@ static void usage(const char *argv0)
            "  --habbo_data=PATH    Habbo Islands: Habbo Console friends and messages (empty: not kept)\n"
            "  --scores_data=PATH   Arena leaderboards and skill points over SegaChat (Ashen, Worms World Party; empty: not kept)\n"
            "  --pk_data=PATH       Pocket Kingdom kingdoms and Global Auction (empty: not kept)\n"
-           "  --pk_game_data=DIR   Pocket Kingdom unit.dat and area.dat, to name top unit and location (empty: not shown)\n"
+           "  --pk_game_data=DIR   Pocket Kingdom game data for area, unit and item names (empty: unavailable)\n"
            "  --www_root=DIR       Arena device pages: news, support, lists (empty: placeholders)\n"
            "  --pk_web_root=DIR    Pocket Kingdom site assets and data.json output (empty: disabled)\n"
            "  --roster_data=PATH   SegaChat friends, friend requests and offline messages (empty: not kept)\n"
@@ -1270,6 +1286,10 @@ int main(int argc, char *argv[])
         return 1;
     }
     gcs_core_set_random(g_core, core_random, NULL);
+    if (a.pk_game_data[0]) {
+        load_pk_names(a.pk_game_data, "area.dat", 0, 48, 5, (size_t)-1, &g_area_names, &g_area_name_count);
+        gcs_native_set_pk_area_lookup(gcs_core_native(g_core), pk_area_name, NULL);
+    }
     if (a.sync_port) {
         gcs_accounts *accounts = gcs_native_accounts(gcs_core_native(g_core));
         FILE *account_file = a.core.arena_accounts[0] ? fopen(a.core.arena_accounts, "rb") : NULL;
@@ -1286,7 +1306,6 @@ int main(int argc, char *argv[])
 #ifndef _WIN32
         if (a.pk_game_data[0]) {
             load_pk_names(a.pk_game_data, "unit.dat", 0, 0xa0, 1, (size_t)-1, &g_unit_names, &g_unit_name_count);
-            load_pk_names(a.pk_game_data, "area.dat", 0, 48, 5, (size_t)-1, &g_area_names, &g_area_name_count);
             /* itemdata.dat sections of weapons, armour and accessories */
             load_pk_names(a.pk_game_data, "itemdata.dat", 0x2b70, 0x40, 1, 112, &g_equip_names[0], &g_equip_name_count[0]);
             load_pk_names(a.pk_game_data, "itemdata.dat", 0x4770, 0x40, 1, 14, &g_equip_names[1], &g_equip_name_count[1]);

@@ -32,6 +32,48 @@ test('all boards render their rows, ranks and working profile links', () => {
   assert.match(text(content), /1,250/);
 });
 
+test('online locations use live area names independently of profiles', () => {
+  const copy = structuredClone(data);
+  copy.players[0].location = 'Saved location';
+  copy.onlineUsers[0].location = 'Live location';
+  const content = new Node('div');
+  renderBoards(content, copy, validateData(copy));
+  assert.match(text(content.children[0]), /Captain Example Live location/);
+  assert.doesNotMatch(text(content.children[0]), /Saved location/);
+});
+
+test('online refresh displays the latest live location', async () => {
+  const originalFetch = global.fetch;
+  const originalDocument = global.document;
+  const originalLocation = global.location;
+  const originalWindow = global.window;
+  try {
+    const copy = structuredClone(data);
+    const status = new Node('p');
+    const content = new Node('div');
+    global.document = {
+      createElement: tag => new Node(tag),
+      getElementById: id => id === 'status' ? status : id === 'content' ? content : content.children[0]
+    };
+    global.location = { search: '' };
+    global.fetch = async () => ({ ok: true, json: async () => copy });
+    let refresh;
+    global.window = { setInterval: (callback, delay) => { refresh = callback; assert.equal(delay, 30000); } };
+    await start();
+    assert.match(text(content.children[0]), /Captain Example Area 17/);
+    copy.onlineUsers[0].location = 'New location';
+    refresh();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(text(content.children[0]), /Captain Example New location/);
+    assert.doesNotMatch(text(content.children[0]), /Area 17/);
+  } finally {
+    global.fetch = originalFetch;
+    global.document = originalDocument;
+    global.location = originalLocation;
+    global.window = originalWindow;
+  }
+});
+
 test('older snapshots keep rendering and mark online data unavailable', () => {
   const copy = structuredClone(data);
   delete copy.onlineUsers;
