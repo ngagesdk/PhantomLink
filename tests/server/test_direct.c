@@ -354,6 +354,20 @@ static void test_direct(void)
         game->data(game->ctx, NULL, 77, msg, 20);
         r = get_page(&socks[0], "/pk/data.json");
         CHECK(strstr(r, "\"location\":\"Area 14\""));
+        msg[0] = GCSP_SEARCH;
+        msg[2] = 15;
+        game->data(game->ctx, NULL, 77, msg, 20);
+        {
+            char generated[60001];
+            FILE *file = fopen(PK_WEB_DIR "/data.json", "rb");
+            size_t len = file ? fread(generated, 1, sizeof(generated) - 1, file) : 0;
+            CHECK(file != NULL && len > 0);
+            if (file) {
+                fclose(file);
+            }
+            generated[len] = 0;
+            CHECK(strstr(generated, "\"location\":\"Area 15\",\"areaId\":15"));
+        }
         game->left(game->ctx, NULL, 77);
         game->joined(game->ctx, NULL, 77, "A\"B");
         memset(msg, 0, sizeof(msg));

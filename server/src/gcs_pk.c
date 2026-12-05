@@ -712,8 +712,11 @@ static void on_search(gcs_pk *p, gcs_snap *s, player *pl, const gc_u8 *d)
     kingdom *cand[GCSS_MAX_SESSIONS];
     int i, n = 0, out = 0;
     kingdom *me = kingdom_get(p, pl->name);
-    if (me) {
+    if (me && me->area != d[2]) {
         me->area = d[2];
+        if (pl->online && p->changed) {
+            p->changed(p->changed_ctx);
+        }
     }
     for (i = 0; i < GCSS_MAX_SESSIONS; i++) {
         kingdom *k;

@@ -85,17 +85,20 @@ positions and road endpoints. Its output contains game-derived data: keep it
 out of the repository, and publish it only if you have the necessary rights.
 It contains no original artwork. The built-in HTTP server serves only the exact
 `/pk/map.json` path and applies its normal 64 KiB asset limit. External web
-servers must also allow access to this file. Reload the website after generating
-or replacing it. If the file is absent or invalid, the online table remains
-available and the map explains the problem.
+servers must also allow access to this file. If the file is absent or invalid,
+the online table remains available and the site retries loading it automatically.
+Reload the website after replacing a map that was already loaded.
 
 Each marker counts mapped online players; the table beside the map shows all
 online players and their locations, including unknown or unmapped areas. Select a
 marker or mapped location by mouse, touch or keyboard to focus on that area, and
-use Show all areas to restore the full table. The map and table refresh every 30 seconds; a failed
-refresh leaves the previous data visible with a warning. A marker represents the
-last area reported by the game, not a precise in-area position. Older servers
-without area IDs cannot populate markers, even if they provide location names.
+use Show all areas to restore the full table. The map and table poll for updates
+every five seconds without reloading the page. A failed refresh leaves the
+previous data visible with a warning; updates depend on the game reporting an
+area and the server publishing the snapshot. Configure external web servers and
+proxies not to cache `data.json`. A marker represents the last area reported by
+the game, not a precise in-area position. Older servers without area IDs cannot
+populate markers, even if they provide location names.
 
 ## Ranking rules
 

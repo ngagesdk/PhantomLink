@@ -145,7 +145,7 @@ test('online refresh displays the latest live location', async () => {
     global.location = { search: '' };
     global.fetch = async url => url === 'map.json' ? { ok: false, status: 404 } : { ok: true, json: async () => copy };
     let refresh;
-    global.window = { setInterval: (callback, delay) => { refresh = callback; assert.equal(delay, 30000); } };
+    global.window = { setInterval: (callback, delay) => { refresh = callback; assert.equal(delay, 5000); } };
     await start();
     assert.match(text(content.children[0]), /Captain Example Area 17/);
     copy.onlineUsers[0].location = 'New location';
@@ -153,6 +153,41 @@ test('online refresh displays the latest live location', async () => {
     await new Promise(resolve => setImmediate(resolve));
     assert.match(text(content.children[0]), /Captain Example New location/);
     assert.doesNotMatch(text(content.children[0]), /Captain Example Area 17/);
+  } finally {
+    global.fetch = originalFetch;
+    global.document = originalDocument;
+    global.location = originalLocation;
+    global.window = originalWindow;
+  }
+});
+
+test('a map that becomes available is loaded automatically without a page reload', async () => {
+  const originalFetch = global.fetch;
+  const originalDocument = global.document;
+  const originalLocation = global.location;
+  const originalWindow = global.window;
+  try {
+    const status = new Node('p');
+    const content = new Node('div');
+    global.document = {
+      createElement: tag => new Node(tag), createElementNS: (ns, tag) => new Node(tag),
+      getElementById: id => id === 'status' ? status : id === 'content' ? content : content.children[0]
+    };
+    global.location = { search: '' };
+    let available = false, refresh;
+    global.fetch = async (url, options) => {
+      assert.equal(options.cache, 'no-store');
+      return url === 'map.json' ? (available ? { ok: true, json: async () => fixtureMap() } : { ok: false, status: 404 }) :
+        { ok: true, json: async () => structuredClone(data) };
+    };
+    global.window = { setInterval: callback => { refresh = callback; } };
+    await start();
+    assert.match(text(content.children[0]), /Map unavailable/);
+    available = true;
+    refresh();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.doesNotMatch(text(content.children[0]), /Map unavailable/);
+    assert.equal(nodes(content, 'g')[17]['aria-label'], 'Area 17: 2 mapped online');
   } finally {
     global.fetch = originalFetch;
     global.document = originalDocument;
@@ -194,6 +229,10 @@ test('map and selected area update together and failures retain the previous sna
     global.window = { setInterval: callback => { refresh = callback; } };
     await start();
     nodes(content, 'g')[17].events.click();
+    const marker = nodes(content, 'g')[17];
+    refresh();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(nodes(content, 'g')[17], marker);
     copy.onlineUsers[0].areaId = 18;
     copy.onlineUsers[0].location = 'Area 18';
     refresh();
@@ -209,6 +248,11 @@ test('map and selected area update together and failures retain the previous sna
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(nodes(content, 'g')[18]['aria-label'], 'Area 18: 1 mapped online');
     assert.match(text(content.children[0]), /map and list may be stale.*HTTP 503/);
+    fail = false;
+    refresh();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.doesNotMatch(text(content.children[0]), /map and list may be stale/);
+    assert.equal(nodes(content, 'g')[18]['aria-label'], 'Area 18: 1 mapped online');
   } finally {
     global.fetch = originalFetch;
     global.document = originalDocument;

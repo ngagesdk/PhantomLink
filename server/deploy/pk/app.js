@@ -5,6 +5,7 @@ const BOARDS = [
   ['monthlyOwners', 'Monthly Owners'],
   ['allTimeLooters', 'All-Time Looters']
 ];
+const ONLINE_REFRESH_MS = 5000;
 
 function validateData(data) {
   function requireValue(condition, message) {
@@ -127,12 +128,15 @@ function onlineUsersTable(users, players, areas, selectArea) {
     const name = element('td');
     const profile = [...players.values()].find(player => player.name.toLowerCase() === user.name.toLowerCase());
     const area = areas && areas.get(user.areaId);
-    name.append(profile ? playerLink(profile) : element('span', user.name));
+    const nameNode = profile ? playerLink(profile) : element('span', user.name);
+    if (profile) nameNode.setAttribute('data-online-focus', `player:${user.name}`);
+    name.append(nameNode);
     const location = element('td', area && selectArea ? undefined : display(area ? area.name : user.location));
     if (area && selectArea) {
       const button = element('button', area.name);
       button.type = 'button';
       button.className = 'area-link';
+      button.setAttribute('data-online-focus', `location:${user.name}`);
       button.addEventListener('click', () => selectArea(area.id, true));
       location.append(button);
     }
@@ -166,6 +170,7 @@ function renderWorldMap(panel, onlineUsers, players, state) {
   const details = element('div');
   details.className = 'map-details';
   details.setAttribute('aria-live', 'polite');
+  details.setAttribute('tabindex', '-1');
   const markers = new Map();
   function showAll() {
     state.selected = null;
@@ -196,6 +201,7 @@ function renderWorldMap(panel, onlineUsers, players, state) {
     }
     const all = element('button', 'Show all areas');
     all.type = 'button';
+    all.setAttribute('data-online-focus', 'show-all');
     all.addEventListener('click', showAll);
     details.append(all);
     if (focusDetails) all.focus();
@@ -203,7 +209,7 @@ function renderWorldMap(panel, onlineUsers, players, state) {
   for (const area of state.map.areas) {
     const count = users.filter(user => user.areaId === area.id).length;
     const label = `${area.name}: ${onlineUsers === undefined ? 'presence unavailable' : `${count} mapped online`}`;
-    const marker = svgElement('g', { class: count ? 'map-marker map-marker-occupied' : 'map-marker', transform: `translate(${area.x} ${area.y})`, role: 'button', tabindex: '0', 'aria-label': label, 'aria-pressed': 'false', 'data-area-id': area.id });
+    const marker = svgElement('g', { class: count ? 'map-marker map-marker-occupied' : 'map-marker', transform: `translate(${area.x} ${area.y})`, role: 'button', tabindex: '0', 'aria-label': label, 'aria-pressed': 'false', 'data-area-id': area.id, 'data-online-focus': `marker:${area.id}` });
     const title = svgElement('title', {});
     title.textContent = label;
     const text = svgElement('text', { x: 0, y: 4, 'text-anchor': 'middle' });
@@ -240,6 +246,23 @@ function renderOnlineUsers(panel, onlineUsers, players, mapState) {
   panel.append(onlineUsersTable(onlineUsers, players));
 }
 
+async function loadWorldMap(mapState) {
+  try {
+    const response = await fetch('map.json', { cache: 'no-store' });
+    if (!response.ok) throw new Error(`map.json is unavailable (HTTP ${response.status})`);
+    mapState.map = validateMap(await response.json());
+    mapState.error = null;
+    return true;
+  } catch (error) {
+    mapState.error = error.message;
+    return false;
+  }
+}
+
+function onlineViewKey(data) {
+  return JSON.stringify([data.onlineUsers, data.players.map(player => [player.id, player.name])]);
+}
+
 async function refreshOnlineUsers(panel, mapState) {
   if (mapState.refreshing) return;
   mapState.refreshing = true;
@@ -248,12 +271,21 @@ async function refreshOnlineUsers(panel, mapState) {
     if (!response.ok) throw new Error(`Could not load data.json (HTTP ${response.status}).`);
     const data = await response.json();
     const players = validateData(data);
-    const focused = document.activeElement;
-    const areaId = focused && panel.contains(focused) ? focused.getAttribute('data-area-id') : null;
-    renderOnlineUsers(panel, data.onlineUsers, players, mapState);
-    if (areaId !== null) {
-      const marker = panel.querySelector(`[data-area-id="${areaId}"]`);
-      if (marker) marker.focus();
+    const mapChanged = !mapState.map && await loadWorldMap(mapState);
+    const viewKey = onlineViewKey(data);
+    if (mapChanged || viewKey !== mapState.viewKey || panel.refreshNotice) {
+      const focused = document.activeElement;
+      const focusKey = focused && panel.contains(focused) ? focused.getAttribute('data-online-focus') : null;
+      renderOnlineUsers(panel, data.onlineUsers, players, mapState);
+      mapState.viewKey = viewKey;
+      if (focusKey !== null) {
+        const target = Array.from(panel.querySelectorAll('[data-online-focus]')).find(node => node.getAttribute('data-online-focus') === focusKey);
+        if (target) target.focus();
+        else {
+          const details = panel.querySelector('.map-details');
+          if (details) details.focus();
+        }
+      }
     }
   } catch (error) {
     if (!panel.refreshNotice) {
@@ -370,7 +402,7 @@ async function start() {
   const status = document.getElementById('status');
   const content = document.getElementById('content');
   try {
-    const response = await fetch('data.json');
+    const response = await fetch('data.json', { cache: 'no-store' });
     if (!response.ok) throw new Error(`Could not load data.json (HTTP ${response.status}).`);
     const data = await response.json();
     const players = validateData(data);
@@ -380,20 +412,14 @@ async function start() {
       if (!player) throw new Error('Player not found. Return to the leaderboards and select a player.');
       renderProfile(content, data, player);
     } else {
-      const mapState = { map: null, error: null, selected: null };
-      try {
-        const mapResponse = await fetch('map.json', { cache: 'no-store' });
-        if (!mapResponse.ok) throw new Error(`map.json is unavailable (HTTP ${mapResponse.status})`);
-        mapState.map = validateMap(await mapResponse.json());
-      } catch (error) {
-        mapState.error = error.message;
-      }
+      const mapState = { map: null, error: null, selected: null, viewKey: onlineViewKey(data) };
+      await loadWorldMap(mapState);
       renderBoards(content, data, players, mapState);
       if (typeof window !== 'undefined') {
         window.setInterval(() => {
           const online = document.getElementById('online-users');
           if (online) refreshOnlineUsers(online, mapState);
-        }, 30000);
+        }, ONLINE_REFRESH_MS);
       }
     }
     status.remove();
