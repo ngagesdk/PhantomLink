@@ -68,6 +68,35 @@ original N-Gage protocol and game state are unchanged. Only derived statistics
 are published, not the archive or device identity. Enable the public site only
 with players' permission, including permission to publish save-derived statistics.
 
+## Live world map
+
+The optional SVG map is a schematic: area positions and connecting roads match
+Pocket Kingdom, but it does not reproduce the original artwork or terrain. To
+configure it, generate `map.json` locally from your own supported, uncompressed
+Pocket Kingdom v. 110804 `6RAH.APP` (Python 3 required):
+
+```text
+python make-map.py "C:\game\6RAH.APP" "C:\pk_web_root\map.json" --area-data "C:\game\area.dat"
+```
+
+The language-specific `area.dat` argument is optional; without it the map uses
+`Area N` labels. The generator validates the executable header, table bounds,
+positions and road endpoints. Its output contains game-derived data: keep it
+out of the repository, and publish it only if you have the necessary rights.
+It contains no original artwork. The built-in HTTP server serves only the exact
+`/pk/map.json` path and applies its normal 64 KiB asset limit. External web
+servers must also allow access to this file. Reload the website after generating
+or replacing it. If the file is absent or invalid, the online table remains
+available and the map explains the problem.
+
+Each marker counts mapped online players; the table beside the map shows all
+online players and their locations, including unknown or unmapped areas. Select a
+marker or mapped location by mouse, touch or keyboard to focus on that area, and
+use Show all areas to restore the full table. The map and table refresh every 30 seconds; a failed
+refresh leaves the previous data visible with a warning. A marker represents the
+last area reported by the game, not a precise in-area position. Older servers
+without area IDs cannot populate markers, even if they provide location names.
+
 ## Ranking rules
 
 Owners are ranked by peak VP and looters by peak loot; the other value breaks ties,
@@ -128,10 +157,12 @@ auction results may be incomplete. `onlineUsers` is the current set of players
 registered in a Pocket Kingdom room, excluding players who logged out or left.
 Its `location` is the current live area name from `area.dat` in `pk_game_data`,
 or `Area N` if the name is unavailable, or null until the game reports an area.
-The name lookup works without save sync. The website displays this table first
-and refreshes it every 30 seconds. Older snapshots without `onlineUsers` show
-that live presence is unavailable. Live areas may differ from save-derived
-profile locations.
+`areaId` is the non-negative live area number, or null if unknown; older
+snapshots may omit it. The name lookup works without save sync. The website
+displays the map and online table first and refreshes them every 30 seconds.
+Older snapshots without `onlineUsers` show that live presence is unavailable.
+Live areas may differ from save-derived profile locations.
 
-Run `node --test app.test.js` to test the site. The game server tests cover
-collection, persistence and the direct HTTP endpoint.
+Run `node --test app.test.js` to test the site and `python test_make_map.py`
+to test the generator without game data. The game server tests cover collection,
+persistence and the direct HTTP endpoint.

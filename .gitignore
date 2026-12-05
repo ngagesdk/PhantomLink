@@ -18,3 +18,5 @@ gamecomms-arena.txt
 gamecomms-arena.txt.tmp
 gamecomms-rifts.dat
 gamecomms-rifts.dat.tmp
+# Operator-generated Pocket Kingdom map data
+server/deploy/pk/map.json

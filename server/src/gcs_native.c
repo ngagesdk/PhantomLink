@@ -1312,7 +1312,11 @@ static int pk_json(gcs_native *n, sbuf *b)
         } else {
             sb_str(b, "null");
         }
-        sb_str(b, "}");
+        if (user.area >= 0) {
+            sb_fmt(b, ",\"areaId\":%d}", user.area);
+        } else {
+            sb_str(b, ",\"areaId\":null}");
+        }
     }
     sb_str(b, "]}");
     return b->oom || b->len > 60000 ? -1 : 0;
@@ -1417,6 +1421,9 @@ static void pk_web_answer(gcs_native *n, conn *c, const char *path, int is_get)
     } else if (!strcmp(path, "/pk/style.css")) {
         asset = "/style.css";
         type = "text/css; charset=utf-8";
+    } else if (!strcmp(path, "/pk/map.json")) {
+        asset = "/map.json";
+        type = "application/json; charset=utf-8";
     } else if (!strcmp(path, "/pk/kingdom-logo-web.png")) {
         asset = "/kingdom-logo-web.png";
         type = "image/png";

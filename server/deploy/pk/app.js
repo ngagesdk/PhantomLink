@@ -36,7 +36,8 @@ function validateData(data) {
   }
   const onlineNames = new Set();
   for (const user of data.onlineUsers || []) {
-    requireValue(user && text(user.name) && nullableText(user.location), 'Invalid online user.');
+    requireValue(user && text(user.name) && nullableText(user.location) &&
+      (user.areaId === undefined || nullableNumber(user.areaId)), 'Invalid online user.');
     const key = user.name.toLowerCase();
     requireValue(!onlineNames.has(key), `Duplicate online user: ${user.name}.`);
     onlineNames.add(key);
@@ -78,17 +79,36 @@ function playerLink(player) {
   return link;
 }
 
-function renderOnlineUsers(panel, onlineUsers, players) {
-  panel.replaceChildren(element('h2', 'Users Online'));
-  panel.refreshNotice = null;
-  if (onlineUsers === undefined) {
-    panel.append(element('p', 'Online user data is not available from this server version.'));
-    return;
+function validateMap(map) {
+  if (!map || map.version !== 1 || map.width !== 528 || map.height !== 624 ||
+      !Array.isArray(map.areas) || map.areas.length !== 42 || !Array.isArray(map.links) || map.links.length !== 44) {
+    throw new Error('Invalid map manifest');
   }
-  if (!onlineUsers.length) {
-    panel.append(element('p', 'No users are currently online.'));
-    return;
+  const ids = new Set();
+  for (const area of map.areas) {
+    if (!area || !Number.isInteger(area.id) || area.id < 0 || area.id >= 42 || ids.has(area.id) ||
+        !Number.isInteger(area.page) || area.page < 0 || area.page >= 9 ||
+        !Number.isInteger(area.x) || area.x < 0 || area.x >= map.width ||
+        !Number.isInteger(area.y) || area.y < 0 || area.y >= map.height ||
+        area.page !== Math.floor(area.x / 176) + 3 * Math.floor(area.y / 208) ||
+        typeof area.name !== 'string' || !area.name.trim()) throw new Error('Invalid map area');
+    ids.add(area.id);
   }
+  for (const link of map.links) {
+    if (!Array.isArray(link) || link.length !== 2 || !ids.has(link[0]) || !ids.has(link[1]) || link[0] === link[1]) {
+      throw new Error('Invalid map road');
+    }
+  }
+  return map;
+}
+
+function svgElement(tag, attributes) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, String(value));
+  return node;
+}
+
+function onlineUsersTable(users, players, areas, selectArea) {
   const wrapper = element('div');
   wrapper.className = 'table-wrap';
   const table = element('table');
@@ -102,40 +122,155 @@ function renderOnlineUsers(panel, onlineUsers, players) {
   head.append(headingRow);
   table.append(head);
   const body = element('tbody');
-  for (const user of onlineUsers) {
+  for (const user of users) {
     const row = element('tr');
     const name = element('td');
     const profile = [...players.values()].find(player => player.name.toLowerCase() === user.name.toLowerCase());
+    const area = areas && areas.get(user.areaId);
     name.append(profile ? playerLink(profile) : element('span', user.name));
-    row.append(name, element('td', display(user.location)));
+    const location = element('td', area && selectArea ? undefined : display(area ? area.name : user.location));
+    if (area && selectArea) {
+      const button = element('button', area.name);
+      button.type = 'button';
+      button.className = 'area-link';
+      button.addEventListener('click', () => selectArea(area.id, true));
+      location.append(button);
+    }
+    row.append(name, location);
     body.append(row);
   }
   table.append(body);
   wrapper.append(table);
-  panel.append(wrapper);
+  return wrapper;
 }
 
-async function refreshOnlineUsers(panel) {
+function renderWorldMap(panel, onlineUsers, players, state) {
+  const container = element('div');
+  container.className = 'world-map';
+  container.append(element('h3', 'Live World Map'));
+  panel.append(container);
+  if (!state.map) {
+    container.append(element('p', `Map unavailable: ${state.error || 'map data is not configured'}.`));
+    return;
+  }
+  const layout = element('div');
+  layout.className = 'world-map-layout';
+  const svg = svgElement('svg', { viewBox: '-16 -16 560 656', role: 'group', 'aria-label': 'World map: select an area to see its players' });
+  svg.classList.add('world-map-svg');
+  const areas = new Map(state.map.areas.map(area => [area.id, area]));
+  const users = onlineUsers || [];
+  for (const [from, to] of state.map.links) {
+    const a = areas.get(from), b = areas.get(to);
+    svg.append(svgElement('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: 'map-road' }));
+  }
+  const details = element('div');
+  details.className = 'map-details';
+  details.setAttribute('aria-live', 'polite');
+  const markers = new Map();
+  function showAll() {
+    state.selected = null;
+    for (const marker of markers.values()) marker.setAttribute('aria-pressed', 'false');
+    details.replaceChildren();
+    if (onlineUsers === undefined) {
+      details.append(element('p', 'Live player data is unavailable.'));
+      return;
+    }
+    if (!users.length) {
+      details.append(element('p', 'No users are currently online.'));
+    } else {
+      details.append(onlineUsersTable(users, players, areas, select));
+    }
+  }
+  function select(id, focusDetails) {
+    state.selected = id;
+    for (const [markerId, marker] of markers) marker.setAttribute('aria-pressed', markerId === id ? 'true' : 'false');
+    const area = areas.get(id);
+    const present = users.filter(user => user.areaId === id);
+    details.replaceChildren(element('h3', area.name));
+    if (onlineUsers === undefined) {
+      details.append(element('p', 'Live player data is unavailable.'));
+    } else if (!present.length) {
+      details.append(element('p', 'No mapped players reported in this area.'));
+    } else {
+      details.append(onlineUsersTable(present, players, areas, select));
+    }
+    const all = element('button', 'Show all areas');
+    all.type = 'button';
+    all.addEventListener('click', showAll);
+    details.append(all);
+    if (focusDetails) all.focus();
+  }
+  for (const area of state.map.areas) {
+    const count = users.filter(user => user.areaId === area.id).length;
+    const label = `${area.name}: ${onlineUsers === undefined ? 'presence unavailable' : `${count} mapped online`}`;
+    const marker = svgElement('g', { class: count ? 'map-marker map-marker-occupied' : 'map-marker', transform: `translate(${area.x} ${area.y})`, role: 'button', tabindex: '0', 'aria-label': label, 'aria-pressed': 'false', 'data-area-id': area.id });
+    const title = svgElement('title', {});
+    title.textContent = label;
+    const text = svgElement('text', { x: 0, y: 4, 'text-anchor': 'middle' });
+    text.textContent = onlineUsers === undefined ? '?' : String(count);
+    marker.append(title);
+    if (count) marker.append(svgElement('circle', { r: 16, class: 'map-marker-halo', 'aria-hidden': 'true' }));
+    marker.append(svgElement('circle', { r: 12, class: 'map-marker-dot' }), text);
+    marker.addEventListener('click', () => select(area.id));
+    marker.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(area.id); }
+    });
+    markers.set(area.id, marker);
+    svg.append(marker);
+  }
+  layout.append(svg, details);
+  container.append(layout);
+  if (areas.has(state.selected)) select(state.selected);
+  else showAll();
+}
+
+function renderOnlineUsers(panel, onlineUsers, players, mapState) {
+  panel.replaceChildren(element('h2', 'Users Online'));
+  panel.refreshNotice = null;
+  if (mapState) renderWorldMap(panel, onlineUsers, players, mapState);
+  if (mapState && mapState.map) return;
+  if (onlineUsers === undefined) {
+    panel.append(element('p', 'Online user data is not available from this server version.'));
+    return;
+  }
+  if (!onlineUsers.length) {
+    panel.append(element('p', 'No users are currently online.'));
+    return;
+  }
+  panel.append(onlineUsersTable(onlineUsers, players));
+}
+
+async function refreshOnlineUsers(panel, mapState) {
+  if (mapState.refreshing) return;
+  mapState.refreshing = true;
   try {
     const response = await fetch('data.json', { cache: 'no-store' });
     if (!response.ok) throw new Error(`Could not load data.json (HTTP ${response.status}).`);
     const data = await response.json();
     const players = validateData(data);
-    renderOnlineUsers(panel, data.onlineUsers, players);
+    const focused = document.activeElement;
+    const areaId = focused && panel.contains(focused) ? focused.getAttribute('data-area-id') : null;
+    renderOnlineUsers(panel, data.onlineUsers, players, mapState);
+    if (areaId !== null) {
+      const marker = panel.querySelector(`[data-area-id="${areaId}"]`);
+      if (marker) marker.focus();
+    }
   } catch (error) {
     if (!panel.refreshNotice) {
       panel.refreshNotice = element('p');
       panel.refreshNotice.className = 'notice';
       panel.append(panel.refreshNotice);
     }
-    panel.refreshNotice.textContent = `Unable to refresh the online users list: ${error.message}`;
+    panel.refreshNotice.textContent = `Unable to refresh online presence; the map and list may be stale: ${error.message}`;
+  } finally {
+    mapState.refreshing = false;
   }
 }
 
-function renderBoards(content, data, players) {
+function renderBoards(content, data, players, mapState) {
   const online = section(content, 'Users Online');
   online.id = 'online-users';
-  renderOnlineUsers(online, data.onlineUsers, players);
+  renderOnlineUsers(online, data.onlineUsers, players, mapState);
   for (const [key, title] of BOARDS) {
     const board = data.leaderboards[key];
     const panel = section(content, title);
@@ -245,11 +380,19 @@ async function start() {
       if (!player) throw new Error('Player not found. Return to the leaderboards and select a player.');
       renderProfile(content, data, player);
     } else {
-      renderBoards(content, data, players);
+      const mapState = { map: null, error: null, selected: null };
+      try {
+        const mapResponse = await fetch('map.json', { cache: 'no-store' });
+        if (!mapResponse.ok) throw new Error(`map.json is unavailable (HTTP ${mapResponse.status})`);
+        mapState.map = validateMap(await mapResponse.json());
+      } catch (error) {
+        mapState.error = error.message;
+      }
+      renderBoards(content, data, players, mapState);
       if (typeof window !== 'undefined') {
         window.setInterval(() => {
           const online = document.getElementById('online-users');
-          if (online) refreshOnlineUsers(online);
+          if (online) refreshOnlineUsers(online, mapState);
         }, 30000);
       }
     }
@@ -262,4 +405,4 @@ async function start() {
 }
 
 if (typeof document !== 'undefined') start();
-if (typeof module !== 'undefined') module.exports = { validateData, renderBoards, renderProfile, start };
+if (typeof module !== 'undefined') module.exports = { validateData, validateMap, renderBoards, renderProfile, start };

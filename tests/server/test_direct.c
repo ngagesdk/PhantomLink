@@ -294,6 +294,27 @@ static void test_direct(void)
         CHECK(strstr(r, "200 OK") && strstr(r, "Content-Type: text/html"));
         r = get_page(&socks[0], "/pk-extra/data.json");
         CHECK(strstr(r, "404 Not Found"));
+        {
+            FILE *file = fopen(PK_WEB_DIR "/map.json", "rb");
+            int created = file == NULL;
+            if (file) {
+                fclose(file);
+            } else {
+                file = fopen(PK_WEB_DIR "/map.json", "wb");
+                CHECK(file != NULL);
+                if (file) {
+                    fputs("{\"version\":1}", file);
+                    fclose(file);
+                }
+            }
+            r = get_page(&socks[0], "/pk/map.json");
+            CHECK(strstr(r, "200 OK") && strstr(r, "application/json"));
+            if (created) {
+                CHECK(remove(PK_WEB_DIR "/map.json") == 0);
+                r = get_page(&socks[0], "/pk/map.json");
+                CHECK(strstr(r, "404 Not Found"));
+            }
+        }
         r = get_page(&socks[0], "/pk/kingdom-logo-web.png");
         {
             char logo[65536];
@@ -320,15 +341,15 @@ static void test_direct(void)
         msg[2] = 12;
         game->data(game->ctx, NULL, 77, msg, 24);
         r = get_page(&socks[0], "/pk/data.json");
-        CHECK(strstr(r, "\"onlineUsers\":[{\"name\":\"A\\\"B\",\"location\":\"Area 12\"}]"));
+        CHECK(strstr(r, "\"onlineUsers\":[{\"name\":\"A\\\"B\",\"location\":\"Area 12\",\"areaId\":12}]"));
         gcs_native_set_pk_area_lookup(native, test_area_name, native);
         r = get_page(&socks[0], "/pk/data.json");
-        CHECK(strstr(r, "\"onlineUsers\":[{\"name\":\"A\\\"B\",\"location\":\"Caf\xc3\xa9 \\\"Harbor\\\"\"}]"));
+        CHECK(strstr(r, "\"onlineUsers\":[{\"name\":\"A\\\"B\",\"location\":\"Caf\xc3\xa9 \\\"Harbor\\\"\",\"areaId\":12}]"));
         msg[0] = GCSP_MOVE;
         msg[2] = 13;
         game->data(game->ctx, NULL, 77, msg, 20);
         r = get_page(&socks[0], "/pk/data.json");
-        CHECK(strstr(r, "\"location\":\"Area 13\""));
+        CHECK(strstr(r, "\"location\":\"Area 13\",\"areaId\":13"));
         msg[2] = 14;
         game->data(game->ctx, NULL, 77, msg, 20);
         r = get_page(&socks[0], "/pk/data.json");

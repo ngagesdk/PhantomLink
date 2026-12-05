@@ -81,7 +81,7 @@ target_link_options(gamecommsd PRIVATE ${GCS_HARDEN_LD})
 install(TARGETS gamecommsd RUNTIME DESTINATION bin)
 install(FILES deploy/pk/index.html deploy/pk/app.js
               deploy/pk/style.css deploy/pk/kingdom-logo-web.png
-              deploy/pk/README.md
+              deploy/pk/make-map.py deploy/pk/README.md
         DESTINATION share/gamecomms/pk)
 
 option(GCS_BUILD_TESTS "Build server unit tests" ON)

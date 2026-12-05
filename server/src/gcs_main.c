@@ -56,8 +56,8 @@ static int sock_err(void) { return errno; }
 #include "gcs_core.h"
 #include "gcs_direct.h"
 #include "gcs_native.h"
-#include "gcs_sync.h"
 #include "gcs_pk.h"
+#include "gcs_sync.h"
 #ifndef _WIN32
 #include "gcs_pk_save.h"
 #endif

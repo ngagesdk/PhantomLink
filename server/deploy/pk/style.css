@@ -30,6 +30,25 @@ dt { font-weight: bold; color: #f2c56b; }
 dd { margin: 0; overflow-wrap: anywhere; }
 li { margin-bottom: .35rem; }
 footer { border-top: 1px solid #603222; color: #cbb8a4; }
+.world-map { margin-bottom: 1rem; }
+.world-map-layout { display: grid; grid-template-columns: minmax(0, 32rem) minmax(12rem, 1fr); gap: 1rem; align-items: start; }
+.world-map-svg { width: 100%; max-height: 38rem; background: #171d20; border: 1px solid #6c3b25; }
+.map-road { stroke: #b89860; stroke-width: 2; }
+.map-marker { cursor: pointer; }
+.map-marker-dot { fill: #543020; stroke: #f3c45f; stroke-width: 2; }
+.map-marker-occupied .map-marker-dot { fill: #8d3217; stroke: #ffe08a; stroke-width: 3; }
+.map-marker-halo { fill: none; stroke: #f3c45f; stroke-width: 3; opacity: .65; pointer-events: none; animation: map-pulse 2.4s ease-in-out infinite; }
+.map-marker text { fill: #fff4d6; font-size: 11px; font-weight: bold; pointer-events: none; }
+.map-marker:hover .map-marker-dot, .map-marker[aria-pressed="true"] .map-marker-dot, .map-marker:focus .map-marker-dot { fill: #a72514; stroke: #fff4d6; stroke-width: 3; }
+@keyframes map-pulse { 50% { opacity: .2; } }
+@media (prefers-reduced-motion: reduce) { .map-marker-halo { animation: none; } }
+.map-details { min-width: 0; padding: .5rem; border: 1px solid #6c3b25; background: #30221a; }
+.map-details h3 { margin-top: .5rem; }
+.map-details th, .map-details td { padding: .4rem .5rem; overflow-wrap: anywhere; }
+.map-details .table-wrap { margin-bottom: .5rem; }
+.area-link { padding: 0; border: 0; background: none; color: #ffd779; font: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
+.area-link:hover { color: #fff0ba; }
+.area-link:focus-visible { outline: 3px solid #ffe08a; outline-offset: 3px; }
 .github-corner svg {
     clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
@@ -66,6 +85,7 @@ footer { border-top: 1px solid #603222; color: #cbb8a4; }
 
 @media (max-width: 40rem) {
   .brand { width: min(15rem, 100%); }
+  .world-map-layout { grid-template-columns: 1fr; }
   dl { display: block; }
   dd { margin: 0 0 .75rem; }
 }
