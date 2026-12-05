@@ -25,10 +25,12 @@ appropriate. For example, with a loopback listener on port 8000, open
 Arena's existing HTTP transport. Asset and data URLs are limited to the site
 files and `/pk/data.json`.
 
-The endpoint exposes player names, Arena profile quotes, VP, loot and auction
-information without its own authentication or TLS. Enable it only with appropriate
-permission and on a trusted network or behind a secured reverse proxy. The game server's
-existing direct listener settings control its network exposure. Until a game
+The endpoint exposes player names, Arena profile quotes, VP, loot, auction
+information, current online presence and reported game area without its own
+authentication or TLS. Enable it only with appropriate permission (including
+permission to publish presence and area) and on a trusted network or behind a
+secured reverse proxy. The game server's existing direct listener settings
+control its network exposure. Until a game
 sends a summary or a supported save is uploaded, VP and loot are unknown, not
 zero; reported values can be stale. `updatedAt` is JSON generation time, not
 the player's last visit. The endpoint returns HTTP 503 and logs an error if generation or writing the output
@@ -122,7 +124,12 @@ site removes non-ASCII punctuation and symbols from displayed text, without
 changing the stored data; letters in other languages are retained. The server
 uses the ASCII-case-insensitive player name as its ID.
 Profile links use `?player=`. `auctionHistoryPartial` indicates that the
-auction results may be incomplete.
+auction results may be incomplete. `onlineUsers` is the current set of players
+registered in a Pocket Kingdom room, excluding players who logged out or left;
+`location` is the current area ID as `Area N`, or null until the game reports
+one. The website displays this table first and refreshes it every 30 seconds.
+Older snapshots without `onlineUsers` show that live presence is unavailable.
+These live areas are independent of save-derived profile locations.
 
 Run `node --test app.test.js` to test the site. The game server tests cover
 collection, persistence and the direct HTTP endpoint.

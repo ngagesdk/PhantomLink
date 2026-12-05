@@ -1150,6 +1150,7 @@ static int pk_json(gcs_native *n, sbuf *b)
     static const char *const results[] = { "", "Sold", "No sale", "Won", "Refunded" };
     char stamp[32];
     int i, j, listed, year, month, count = gcs_pk_profile_count(n->pk);
+    int online_count = gcs_pk_online_count(n->pk);
     if (!pk_timestamp((long)time(NULL), stamp, sizeof(stamp)) ||
         sscanf(stamp, "%4d-%2d", &year, &month) != 2) {
         return -1;
@@ -1277,6 +1278,28 @@ static int pk_json(gcs_native *n, sbuf *b)
         if (b->oom || b->len > 60000) {
             return -1;
         }
+    }
+    sb_str(b, "],\"onlineUsers\":[");
+    for (i = 0, listed = 0; i < online_count; i++) {
+        gcs_pk_online_user user;
+        if (gcs_pk_online_get(n->pk, i, &user) != 0) {
+            return -1;
+        }
+        if (!pk_listed(n, user.name)) {
+            continue;
+        }
+        if (listed++) {
+            sb_str(b, ",");
+        }
+        sb_str(b, "{\"name\":");
+        pk_json_string(b, user.name, 0);
+        sb_str(b, ",\"location\":");
+        if (user.area >= 0) {
+            sb_fmt(b, "\"Area %d\"", user.area);
+        } else {
+            sb_str(b, "null");
+        }
+        sb_str(b, "}");
     }
     sb_str(b, "]}");
     return b->oom || b->len > 60000 ? -1 : 0;

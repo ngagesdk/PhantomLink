@@ -2,6 +2,10 @@
   "version": 1,
   "description": "Fictional example data; not collected from a game server.",
   "updatedAt": "2026-12-01T12:00:00Z",
+  "onlineUsers": [
+    { "name": "Captain Example", "location": "Area 17" },
+    { "name": "Unknown Example", "location": null }
+  ],
   "leaderboards": {
     "allTimeOwners": { "period": "All time", "entries": [
       { "playerId": "captain-example", "rank": 1 },

@@ -21,12 +21,24 @@ test('all boards render their rows, ranks and working profile links', () => {
   const content = new Node('div');
   renderBoards(content, data, players);
   for (const title of ['All-Time Owners', 'Monthly Owners', 'All-Time Looters']) assert.match(text(content), new RegExp(title));
-  assert.equal(nodes(content, 'table').length, 3);
-  assert.equal(nodes(content, 'a').length, 11);
+  assert.equal(nodes(content, 'table').length, 4);
+  assert.equal(nodes(content, 'a').length, 12);
   assert.equal(nodes(content, 'a')[0].href, '?player=captain-example');
+  assert.match(text(content), /Users Online/);
+  assert.match(text(content), /Captain Example Area 17/);
+  assert.match(text(content), /Unknown Example -/);
   assert.match(text(content), /Example Knight/);
   assert.match(text(content), /8,400/);
   assert.match(text(content), /1,250/);
+});
+
+test('older snapshots keep rendering and mark online data unavailable', () => {
+  const copy = structuredClone(data);
+  delete copy.onlineUsers;
+  const players = validateData(copy);
+  const content = new Node('div');
+  renderBoards(content, copy, players);
+  assert.match(text(content), /Online user data is not available/);
 });
 
 test('ranking methods are not displayed', () => {
@@ -92,7 +104,7 @@ test('unavailable boards do not imply unranked players and directory remains usa
   const content = new Node('div');
   renderBoards(content, copy, players);
   assert.match(text(content), /Ranking unavailable/);
-  assert.equal(nodes(content, 'a').length, 3);
+  assert.equal(nodes(content, 'a').length, 4);
   const profile = new Node('div');
   renderProfile(profile, copy, players.get('captain-example'));
   assert.doesNotMatch(text(profile), /Unranked/);
@@ -116,6 +128,8 @@ test('bad or inconsistent data is rejected', () => {
     d => { delete d.players[0].quote; },
     d => { d.players[0].topItems.push('Sixth'); },
     d => { d.players[0].recentAuctions[0].date = '2026-02-30T12:00:00Z'; },
+    d => { d.onlineUsers[0].location = 17; },
+    d => { d.onlineUsers.push({ name: 'CAPTAIN EXAMPLE', location: null }); },
     d => { d.leaderboards.monthlyOwners.entries[0].playerId = 'missing'; },
     d => { d.leaderboards.allTimeOwners.entries.push(d.leaderboards.allTimeOwners.entries[0]); }
   ]) {

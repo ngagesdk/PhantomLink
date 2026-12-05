@@ -79,6 +79,7 @@ typedef struct
 typedef struct
 {
     gc_u32 uid; /* 0: free */
+    int online; /* registered in Pocket Kingdom and not logged out */
     char name[NAMESZ];
 } player;
 
@@ -682,6 +683,7 @@ static void deliver_mail(gcs_pk *p, gcs_snap *s, player *pl)
 static void on_register(gcs_pk *p, gcs_snap *s, player *pl, const gc_u8 *d)
 {
     kingdom *k = kingdom_get(p, pl->name);
+    pl->online = 1;
     if (k) {
         k->area = d[2];
         memcpy(k->look, d + 3, 4);
@@ -1166,6 +1168,7 @@ static void g_joined(void *ctx, gcs_snap *s, gc_u32 uid, const char *user)
         player *old = player_by_name(p, NULL, user);
         if (old) {
             old->uid = 0; /* logged in again */
+            old->online = 0;
         }
         for (i = 0; i < GCSS_MAX_SESSIONS && !pl; i++) {
             if (!p->pl[i].uid) {
@@ -1177,9 +1180,15 @@ static void g_joined(void *ctx, gcs_snap *s, gc_u32 uid, const char *user)
             return;
         }
     }
+    if (pl->uid != uid) {
+        pl->online = 0;
+    }
     pl->uid = uid;
     copy_name(pl->name, user);
     LOG_D("user %08x '%s' in a game room", uid, pl->name);
+    if (p->changed) {
+        p->changed(p->changed_ctx);
+    }
 }
 
 static void g_left(void *ctx, gcs_snap *s, gc_u32 uid)
@@ -1194,6 +1203,10 @@ static void g_left(void *ctx, gcs_snap *s, gc_u32 uid)
         }
         LOG_D("user %08x '%s' left the game room", uid, pl->name);
         pl->uid = 0;
+        pl->online = 0;
+        if (p->changed) {
+            p->changed(p->changed_ctx);
+        }
     }
 }
 
@@ -1252,6 +1265,12 @@ static void g_data(void *ctx, gcs_snap *s, gc_u32 uid, const gc_u8 *d, size_t n)
             kingdom *kd = kingdom_by_name(p, pl->name);
             if (kd) {
                 kd->seen = now_s(p);
+            }
+        }
+        if (pl->online) {
+            pl->online = 0;
+            if (p->changed) {
+                p->changed(p->changed_ctx);
             }
         }
         break;
@@ -1438,6 +1457,40 @@ int gcs_pk_profile_get(const gcs_pk *p, int index, gcs_pk_profile *out)
         }
     }
     return 0;
+}
+
+int gcs_pk_online_count(const gcs_pk *p)
+{
+    int i, count = 0;
+    if (!p) {
+        return 0;
+    }
+    for (i = 0; i < GCSS_MAX_SESSIONS; i++) {
+        count += p->pl[i].uid != 0 && p->pl[i].online;
+    }
+    return count;
+}
+
+int gcs_pk_online_get(const gcs_pk *p, int index, gcs_pk_online_user *out)
+{
+    int i, current = 0;
+    if (!p || !out || index < 0) {
+        return -1;
+    }
+    for (i = 0; i < GCSS_MAX_SESSIONS; i++) {
+        const kingdom *k;
+        if (!p->pl[i].uid || !p->pl[i].online) {
+            continue;
+        }
+        if (current++ != index) {
+            continue;
+        }
+        k = kingdom_by_name(p, p->pl[i].name);
+        out->name = p->pl[i].name;
+        out->area = k ? k->area : -1;
+        return 0;
+    }
+    return -1;
 }
 
 int gcs_pk_set_save_snapshot(gcs_pk *p, const char *name, gc_u32 vp, gc_u32 loot,

@@ -92,6 +92,16 @@ typedef struct
 int gcs_pk_profile_count(const gcs_pk *p);
 int gcs_pk_profile_get(const gcs_pk *p, int index, gcs_pk_profile *out);
 
+typedef struct
+{
+    const char *name;
+    int area; /* -1 until the game reports a location */
+} gcs_pk_online_user;
+
+/** Currently registered users in a Pocket Kingdom room. */
+int gcs_pk_online_count(const gcs_pk *p);
+int gcs_pk_online_get(const gcs_pk *p, int index, gcs_pk_online_user *out);
+
 /** Use a validated synced-save snapshot for the website, without changing game state. */
 int gcs_pk_set_save_snapshot(gcs_pk *p, const char *name, gc_u32 vp, gc_u32 loot,
                              const char *top_unit, const char *location,

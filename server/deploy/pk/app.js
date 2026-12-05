@@ -23,6 +23,7 @@ function validateData(data) {
   requireValue(utcDate(data.updatedAt), 'Invalid snapshot timestamp.');
   requireValue(data.auctionHistoryPartial === undefined || typeof data.auctionHistoryPartial === 'boolean', 'Invalid auction history status.');
   requireValue(Array.isArray(data.players), 'Players must be an array.');
+  requireValue(data.onlineUsers === undefined || Array.isArray(data.onlineUsers), 'Online users must be an array.');
   const players = new Map();
   for (const player of data.players) {
     requireValue(player && typeof player.id === 'string' && player.id.length > 0 && typeof player.name === 'string' && player.name.length > 0 && !players.has(player.id), 'Invalid or duplicate player ID or name.');
@@ -32,6 +33,13 @@ function validateData(data) {
     requireValue(player.topItems === null || (Array.isArray(player.topItems) && player.topItems.length <= 5 && player.topItems.every(text)), `Invalid top items for ${player.id}.`);
     requireValue(player.recentAuctions === null || (Array.isArray(player.recentAuctions) && player.recentAuctions.length <= 5 && player.recentAuctions.every(a => a && text(a.item) && utcDate(a.date) && text(a.result) && nullableNumber(a.loot))), `Invalid recent auctions for ${player.id}.`);
     players.set(player.id, player);
+  }
+  const onlineNames = new Set();
+  for (const user of data.onlineUsers || []) {
+    requireValue(user && text(user.name) && nullableText(user.location), 'Invalid online user.');
+    const key = user.name.toLowerCase();
+    requireValue(!onlineNames.has(key), `Duplicate online user: ${user.name}.`);
+    onlineNames.add(key);
   }
   requireValue(data.leaderboards && typeof data.leaderboards === 'object', 'Missing leaderboards.');
   for (const [key] of BOARDS) {
@@ -70,7 +78,64 @@ function playerLink(player) {
   return link;
 }
 
+function renderOnlineUsers(panel, onlineUsers, players) {
+  panel.replaceChildren(element('h2', 'Users Online'));
+  panel.refreshNotice = null;
+  if (onlineUsers === undefined) {
+    panel.append(element('p', 'Online user data is not available from this server version.'));
+    return;
+  }
+  if (!onlineUsers.length) {
+    panel.append(element('p', 'No users are currently online.'));
+    return;
+  }
+  const wrapper = element('div');
+  wrapper.className = 'table-wrap';
+  const table = element('table');
+  const head = element('thead');
+  const headingRow = element('tr');
+  for (const label of ['User', 'Location']) {
+    const th = element('th', label);
+    th.scope = 'col';
+    headingRow.append(th);
+  }
+  head.append(headingRow);
+  table.append(head);
+  const body = element('tbody');
+  for (const user of onlineUsers) {
+    const row = element('tr');
+    const name = element('td');
+    const profile = [...players.values()].find(player => player.name.toLowerCase() === user.name.toLowerCase());
+    name.append(profile ? playerLink(profile) : element('span', user.name));
+    row.append(name, element('td', display(user.location)));
+    body.append(row);
+  }
+  table.append(body);
+  wrapper.append(table);
+  panel.append(wrapper);
+}
+
+async function refreshOnlineUsers(panel) {
+  try {
+    const response = await fetch('data.json', { cache: 'no-store' });
+    if (!response.ok) throw new Error(`Could not load data.json (HTTP ${response.status}).`);
+    const data = await response.json();
+    const players = validateData(data);
+    renderOnlineUsers(panel, data.onlineUsers, players);
+  } catch (error) {
+    if (!panel.refreshNotice) {
+      panel.refreshNotice = element('p');
+      panel.refreshNotice.className = 'notice';
+      panel.append(panel.refreshNotice);
+    }
+    panel.refreshNotice.textContent = `Unable to refresh the online users list: ${error.message}`;
+  }
+}
+
 function renderBoards(content, data, players) {
+  const online = section(content, 'Users Online');
+  online.id = 'online-users';
+  renderOnlineUsers(online, data.onlineUsers, players);
   for (const [key, title] of BOARDS) {
     const board = data.leaderboards[key];
     const panel = section(content, title);
@@ -181,6 +246,12 @@ async function start() {
       renderProfile(content, data, player);
     } else {
       renderBoards(content, data, players);
+      if (typeof window !== 'undefined') {
+        window.setInterval(() => {
+          const online = document.getElementById('online-users');
+          if (online) refreshOnlineUsers(online);
+        }, 30000);
+      }
     }
     status.remove();
   } catch (error) {
