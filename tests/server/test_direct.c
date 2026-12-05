@@ -153,6 +153,11 @@ static size_t snap_login(gc_u8 *u, const char *user)
     return ul;
 }
 
+static void pk_snapshot(gcs_native *native, const char *name, gc_u32 vp, gc_u32 loot)
+{
+    CHECK_EQ(gcs_pk_set_save_snapshot(gcs_native_pk(native), name, vp, loot, NULL, NULL, NULL, 0, now), 0);
+}
+
 static void test_direct(void)
 {
     gcs_config sc;
@@ -385,9 +390,10 @@ static void test_direct(void)
                 fclose(file);
             }
             generated[len] = 0;
-            CHECK(strstr(generated, "\"players\":[]"));
+            CHECK(strstr(generated, "\"loot\":null,\"victoryPoints\":null"));
             CHECK(!strstr(generated, "\"loot\":340") && !strstr(generated, "\"victoryPoints\":12"));
         }
+        pk_snapshot(native, "A\"B", 12, 340);
         r = get_page(&socks[0], "/pk/data.json?fresh=1");
         CHECK(strstr(r, "200 OK") && strstr(r, "application/json") && strstr(r, "Cache-Control: no-store"));
         {
@@ -413,6 +419,7 @@ static void test_direct(void)
         CHECK(strstr(r, "\"quote\":null"));
         CHECK_EQ(gcs_accounts_set(gcs_native_accounts(native), "bOB", "quote", "Win \"fair\"\\now\nnext"), 0);
         game->joined(game->ctx, NULL, 78, "Bob");
+        pk_snapshot(native, "Bob", 20, 340);
         msg[7] = 20;
         game->data(game->ctx, NULL, 78, msg, sizeof(msg));
         r = get_page(&socks[0], "/pk/data.json");
@@ -428,9 +435,11 @@ static void test_direct(void)
         CHECK(!strstr(r, "\"quote\":\"Updated\""));
         CHECK(strstr(r, "\"quote\":null"));
         game->joined(game->ctx, NULL, 79, "Carol");
+        pk_snapshot(native, "Carol", 12, 340);
         msg[7] = 12;
         game->data(game->ctx, NULL, 79, msg, sizeof(msg));
         game->joined(game->ctx, NULL, 80, "Dave");
+        pk_snapshot(native, "Dave", 3, 340);
         msg[7] = 3;
         game->data(game->ctx, NULL, 80, msg, sizeof(msg));
         msg[7] = 1;
@@ -441,9 +450,10 @@ static void test_direct(void)
         msg[9] = 7;
         msg[10] = 161;
         msg[11] = 32; /* 500000 loot */
+        pk_snapshot(native, "Bob", 20, 500000);
         game->data(game->ctx, NULL, 78, msg, sizeof(msg));
         r = get_page(&socks[0], "/pk/data.json");
-        CHECK(strstr(r, "\"loot\":50,\"victoryPoints\":1"));
+        CHECK(strstr(r, "\"loot\":340,\"victoryPoints\":12"));
         CHECK(strstr(r, "\"playerId\":\"bob\",\"rank\":1,"));
         {
             const char *looters = strstr(r, "\"allTimeLooters\"");
@@ -461,6 +471,7 @@ static void test_direct(void)
         msg[9] = 15;
         msg[10] = 66;
         msg[11] = 64; /* 1000000 loot */
+        pk_snapshot(native, "Dave", 3, 1000000);
         game->data(game->ctx, NULL, 80, msg, sizeof(msg));
         r = get_page(&socks[0], "/pk/data.json");
         CHECK(strstr(r, "\"playerId\":\"dave\",\"rank\":4,"));
@@ -469,6 +480,7 @@ static void test_direct(void)
             CHECK(looters && strstr(looters, "\"playerId\":\"dave\",\"rank\":1,"));
         }
         memset(msg + 4, 255, 8);
+        pk_snapshot(native, "Dave", 0xffffffffu, 0xffffffffu);
         game->data(game->ctx, NULL, 80, msg, sizeof(msg));
         r = get_page(&socks[0], "/pk/data.json");
         CHECK(strstr(r, "\"playerId\":\"dave\",\"rank\":1,"));

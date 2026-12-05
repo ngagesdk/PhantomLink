@@ -908,7 +908,9 @@ static void test_snap(void)
                 CHECK_EQ(gcs_pk_online_get(pk, 0, &user), 0);
                 CHECK(user.mode && !strcmp(user.mode, "Scrimmage"));
                 ranking_summary_in_room(pk, S, N.uid, 1000, 900);
-                CHECK_EQ(gcs_pk_profile_count(pk), 0);
+                CHECK_EQ(gcs_pk_profile_get(pk, 0, &profile), 0);
+                CHECK(!profile.has_summary);
+                CHECK_EQ(profile.peak_vp, 0);
             }
             snap_msg(0x8000, 7, GCSS_OP_LEAVE, p, 4);
             CHECK_EQ(gcs_pk_online_count(pk), 0);
@@ -1135,6 +1137,7 @@ static void test_ranking_observations(void)
     fclose(f);
     K = gcs_pk_create(DATA_FILE, io_log, NULL);
     CHECK(K != NULL);
+    gcs_pk_set_output(K, out, NULL);
     CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
     CHECK_EQ(profile.peak_vp, 42);
     CHECK_EQ(profile.peak_loot, 99);
@@ -1191,7 +1194,7 @@ static void test_save_snapshots(void)
     CHECK_EQ(gcs_pk_set_save_snapshot(K, "NewPlayer", 40, 1000, NULL, NULL, NULL, 0, 1798761599L), 0);
     gcs_pk_get_stats(K, &after);
     CHECK_EQ(before.kingdoms, after.kingdoms);
-    CHECK_EQ(gcs_pk_profile_count(K), before.kingdoms + 1);
+    CHECK_EQ(gcs_pk_profile_count(K), before.kingdoms + 2);
     CHECK_EQ(gcs_pk_profile_get(K, 0, &profile), 0);
     CHECK(!profile.has_summary && profile.has_save && profile.stats_from_save);
     CHECK_EQ(profile.vp, 200);
@@ -1212,7 +1215,7 @@ static void test_save_snapshots(void)
     CHECK_EQ(profile.vp, 211);
     CHECK_EQ(profile.ranking_month, 202701);
     CHECK_EQ(profile.monthly_loot, 80000);
-    CHECK_EQ(gcs_pk_profile_get(K, before.kingdoms, &profile), 0);
+    CHECK_EQ(gcs_pk_profile_get(K, before.kingdoms + 1, &profile), 0);
     CHECK(!profile.has_summary && profile.has_save && profile.has_stats);
     CHECK_EQ(profile.loot, 1000);
     CHECK_EQ(gcs_pk_set_save_snapshot(K, "Alice", 0, 0, NULL, NULL, NULL, 0, 0), -1);
