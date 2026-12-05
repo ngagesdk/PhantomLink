@@ -64,9 +64,9 @@ test('map shows players once, including unknown areas, and filters by selected a
   assert.match(text(details), /Unknown Example\s+-/);
   assert.equal(nodes(online, 'table').length, 1);
   assert.equal(nodes(details, 'table').length, 1);
-  assert.deepEqual(nodes(details, 'th').map(th => th.textContent), ['User', 'Location']);
+  assert.deepEqual(nodes(details, 'th').map(th => th.textContent), ['User', 'Location', 'Mode']);
   assert.equal(nodes(details, 'tbody')[0].children.length, 5);
-  assert.ok(nodes(details, 'tbody')[0].children.every(row => row.children.length === 2));
+  assert.ok(nodes(details, 'tbody')[0].children.every(row => row.children.length === 3));
   assert.equal((text(online).match(/Captain Example/g) || []).length, 1);
   assert.equal((text(online).match(/Unknown Example/g) || []).length, 1);
   const rows = nodes(details, 'tbody')[0].children;
@@ -119,6 +119,30 @@ test('map rejects invalid metadata and older snapshots remain unmapped', () => {
   assert.equal(nodes(nodes(details, 'tbody')[0].children[0].children[1], 'button').length, 0);
 });
 
+test('online mode is shown in mapped, filtered and fallback tables', () => {
+  const copy = structuredClone(data);
+  copy.onlineUsers[0].mode = 'Ranked';
+  copy.onlineUsers[1].mode = null;
+  copy.onlineUsers[2].mode = 'Scrimmage';
+  const players = validateData(copy);
+  const content = new Node('div');
+  renderBoards(content, copy, players, { map: fixtureMap(), selected: null });
+  const online = content.children[0];
+  const details = nodes(online, 'div').find(node => node.className === 'map-details');
+  assert.match(text(details), /Captain Example\s+Area 17\s+Ranked/);
+  assert.match(text(details), /Navigator Example\s+Area 17\s+Scrimmage/);
+  assert.match(text(details), /Unknown Example\s+-\s+-/);
+  nodes(online, 'g')[17].events.click();
+  assert.match(text(details), /Captain Example\s+Area 17\s+Ranked/);
+  assert.match(text(details), /Navigator Example\s+Area 17\s+Scrimmage/);
+  const fallback = new Node('div');
+  renderBoards(fallback, copy, players);
+  assert.match(text(fallback.children[0]), /Captain Example Area 17 Ranked/);
+  assert.match(text(fallback.children[0]), /Navigator Example Area 17 Scrimmage/);
+  copy.onlineUsers[0].mode = 'invalid';
+  assert.throws(() => validateData(copy), /Invalid online user/);
+});
+
 test('online locations use live area names independently of profiles', () => {
   const copy = structuredClone(data);
   copy.players[0].location = 'Saved location';
@@ -153,6 +177,14 @@ test('online refresh displays the latest live location', async () => {
     await new Promise(resolve => setImmediate(resolve));
     assert.match(text(content.children[0]), /Captain Example New location/);
     assert.doesNotMatch(text(content.children[0]), /Captain Example Area 17/);
+    copy.onlineUsers[0].mode = 'Ranked';
+    refresh();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(text(content.children[0]), /Captain Example New location Ranked/);
+    copy.onlineUsers[0].mode = 'Scrimmage';
+    refresh();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(text(content.children[0]), /Captain Example New location Scrimmage/);
   } finally {
     global.fetch = originalFetch;
     global.document = originalDocument;

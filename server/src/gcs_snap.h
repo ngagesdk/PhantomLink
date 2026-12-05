@@ -146,6 +146,9 @@ gc_u32 gcs_snap_game_class_of(const gcs_snap *s, const char *user);
 /** Room of the logged in user uid, 0 if none. */
 gc_u32 gcs_snap_room_of(const gcs_snap *s, gc_u32 uid);
 
+/** Name of the lobby containing the room, or NULL if unknown. */
+const char *gcs_snap_room_lobby_name(const gcs_snap *s, gc_u32 room);
+
 /** User who created the room (0: unknown room or a game's fixed room). */
 gc_u32 gcs_snap_room_owner(const gcs_snap *s, gc_u32 room);
 

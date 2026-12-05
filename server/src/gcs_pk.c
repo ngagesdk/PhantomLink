@@ -81,6 +81,7 @@ typedef struct
     gc_u32 uid; /* 0: free */
     int online; /* registered in Pocket Kingdom and not logged out */
     char name[NAMESZ];
+    const char *mode; /* static mode name, or NULL when unknown */
 } player;
 
 /* Scrimmage and Ranked are different rooms: kingdoms only meet kingdoms
@@ -1165,8 +1166,8 @@ static void g_joined(void *ctx, gcs_snap *s, gc_u32 uid, const char *user)
 {
     gcs_pk *p = (gcs_pk *)ctx;
     player *pl = player_by_uid(p, uid);
+    const char *lobby = s ? gcs_snap_room_lobby_name(s, gcs_snap_room_of(s, uid)) : NULL;
     int i;
-    (void)s;
     if (!pl) {
         player *old = player_by_name(p, NULL, user);
         if (old) {
@@ -1188,6 +1189,8 @@ static void g_joined(void *ctx, gcs_snap *s, gc_u32 uid, const char *user)
     }
     pl->uid = uid;
     copy_name(pl->name, user);
+    pl->mode = lobby && ieq(lobby, "Ranked") ? "Ranked" : lobby && ieq(lobby, "Scrimmage") ? "Scrimmage"
+                                                                                           : NULL;
     LOG_D("user %08x '%s' in a game room", uid, pl->name);
     if (p->changed) {
         p->changed(p->changed_ctx);
@@ -1491,6 +1494,7 @@ int gcs_pk_online_get(const gcs_pk *p, int index, gcs_pk_online_user *out)
         k = kingdom_by_name(p, p->pl[i].name);
         out->name = p->pl[i].name;
         out->area = k ? k->area : -1;
+        out->mode = p->pl[i].mode;
         return 0;
     }
     return -1;

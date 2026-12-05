@@ -38,7 +38,8 @@ function validateData(data) {
   const onlineNames = new Set();
   for (const user of data.onlineUsers || []) {
     requireValue(user && text(user.name) && nullableText(user.location) &&
-      (user.areaId === undefined || nullableNumber(user.areaId)), 'Invalid online user.');
+      (user.areaId === undefined || nullableNumber(user.areaId)) &&
+      (user.mode === undefined || user.mode === null || user.mode === 'Ranked' || user.mode === 'Scrimmage'), 'Invalid online user.');
     const key = user.name.toLowerCase();
     requireValue(!onlineNames.has(key), `Duplicate online user: ${user.name}.`);
     onlineNames.add(key);
@@ -115,7 +116,7 @@ function onlineUsersTable(users, players, areas, selectArea) {
   const table = element('table');
   const head = element('thead');
   const headingRow = element('tr');
-  for (const label of ['User', 'Location']) {
+  for (const label of ['User', 'Location', 'Mode']) {
     const th = element('th', label);
     th.scope = 'col';
     headingRow.append(th);
@@ -140,7 +141,7 @@ function onlineUsersTable(users, players, areas, selectArea) {
       button.addEventListener('click', () => selectArea(area.id, true));
       location.append(button);
     }
-    row.append(name, location);
+    row.append(name, location, element('td', display(user.mode)));
     body.append(row);
   }
   table.append(body);

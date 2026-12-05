@@ -95,7 +95,8 @@ int gcs_pk_profile_get(const gcs_pk *p, int index, gcs_pk_profile *out);
 typedef struct
 {
     const char *name;
-    int area; /* -1 until the game reports a location */
+    int area;         /* -1 until the game reports a location */
+    const char *mode; /* Ranked or Scrimmage; NULL if unknown or in another lobby */
 } gcs_pk_online_user;
 
 /** Currently registered users in a Pocket Kingdom room. */

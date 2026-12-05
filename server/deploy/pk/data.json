@@ -3,9 +3,9 @@
   "description": "Fictional example data; not collected from a game server.",
   "updatedAt": "2026-12-01T12:00:00Z",
   "onlineUsers": [
-    { "name": "Captain Example", "location": "Area 17", "areaId": 17 },
-    { "name": "Unknown Example", "location": null, "areaId": null },
-    { "name": "Navigator Example", "location": "Area 17", "areaId": 17 },
+    { "name": "Captain Example", "location": "Area 17", "areaId": 17, "mode": "Ranked" },
+    { "name": "Unknown Example", "location": null, "areaId": null, "mode": null },
+    { "name": "Navigator Example", "location": "Area 17", "areaId": 17, "mode": "Scrimmage" },
     { "name": "Sailor Example", "location": "Area 25", "areaId": 25 },
     { "name": "Traveler Example", "location": "Area 0", "areaId": 0 }
   ],

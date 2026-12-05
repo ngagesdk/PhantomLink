@@ -889,10 +889,16 @@ static void test_snap(void)
             CHECK(found);
             {
                 gcs_pk_stats st;
+                gcs_pk_online_user user = { 0 };
+                gc_u8 registration[24] = { GCSP_REGISTER };
                 gcs_pk_get_stats(pk, &st);
                 CHECK_EQ(st.online, 1);
+                gcs_pk_game(pk)->data(pk, S, N.uid, registration, sizeof(registration));
+                CHECK_EQ(gcs_pk_online_get(pk, 0, &user), 0);
+                CHECK(user.mode && !strcmp(user.mode, "Scrimmage"));
             }
             snap_msg(0x8000, 7, GCSS_OP_LEAVE, p, 4);
+            CHECK_EQ(gcs_pk_online_count(pk), 0);
         }
     }
 
@@ -949,18 +955,26 @@ static void test_snap(void)
         snap_msg(0x9000, 14, GCSS_OP_SELECT_ALL, rk, sizeof(rk));
         CHECK(N.nsel >= 12);
         if (N.nsel >= 12) {
-            gc_u32 j, cnt = be32(N.sel + 8);
-            int ranked = 0;
+            gc_u32 j, cnt = be32(N.sel + 8), ranked_room = 0;
             for (j = 0; j < cnt && 12 + 40 * (j + 1) <= N.nsel; j++) {
                 const gc_u8 *e = N.sel + 12 + 40 * j;
                 CHECK(strcmp((const char *)e, "Scrimmage") != 0 && strcmp((const char *)e, "Auction") != 0);
                 if (!strcmp((const char *)e, "Ranked")) {
-                    ranked = 1;
+                    ranked_room = be32(e + 36);
                     CHECK_EQ(be32(e + 28) & 0x30000000u, 0x30000000u);
                     CHECK(be32(e + 20) < be32(e + 32));
                 }
             }
-            CHECK(ranked);
+            CHECK(ranked_room != 0);
+            if (ranked_room) {
+                gcs_pk_online_user user = { 0 };
+                gc_u8 registration[24] = { GCSP_REGISTER };
+                put32(p, ranked_room);
+                snap_msg(0x8000, 15, GCSS_OP_JOIN, p, 4);
+                gcs_pk_game(pk)->data(pk, S, N.uid, registration, sizeof(registration));
+                CHECK_EQ(gcs_pk_online_get(pk, 0, &user), 0);
+                CHECK(user.mode && !strcmp(user.mode, "Ranked"));
+            }
         }
     }
 
@@ -1018,8 +1032,15 @@ static void test_snap(void)
         snap_msg(0x9000, 13, GCSS_OP_SELECT_ALL, crit, 38);
         CHECK(N.nsel == 12 + 40 && be32(N.sel + 8) == 1);
         if (N.nsel == 12 + 40) {
+            gcs_pk_online_user user = { 0 };
+            gc_u8 registration[24] = { GCSP_REGISTER };
             CHECK(!strcmp((const char *)N.sel + 12, "Auction"));
             CHECK_EQ(be32(N.sel + 12 + 16), alobby);
+            put32(p, be32(N.sel + 12 + 36));
+            snap_msg(0x8000, 16, GCSS_OP_JOIN, p, 4);
+            gcs_pk_game(pk)->data(pk, S, N.uid, registration, sizeof(registration));
+            CHECK_EQ(gcs_pk_online_get(pk, 0, &user), 0);
+            CHECK(user.mode == NULL);
         }
     }
 

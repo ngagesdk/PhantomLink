@@ -1313,10 +1313,17 @@ static int pk_json(gcs_native *n, sbuf *b)
             sb_str(b, "null");
         }
         if (user.area >= 0) {
-            sb_fmt(b, ",\"areaId\":%d}", user.area);
+            sb_fmt(b, ",\"areaId\":%d", user.area);
         } else {
-            sb_str(b, ",\"areaId\":null}");
+            sb_str(b, ",\"areaId\":null");
         }
+        sb_str(b, ",\"mode\":");
+        if (user.mode) {
+            pk_json_quote(b, user.mode);
+        } else {
+            sb_str(b, "null");
+        }
+        sb_str(b, "}");
     }
     sb_str(b, "]}");
     return b->oom || b->len > 60000 ? -1 : 0;

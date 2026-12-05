@@ -26,9 +26,9 @@ Arena's existing HTTP transport. Asset and data URLs are limited to the site
 files and `/pk/data.json`.
 
 The endpoint exposes player names, Arena profile quotes, VP, loot, auction
-information, current online presence and reported game area without its own
+information, current online presence, game mode and reported game area without its own
 authentication or TLS. Enable it only with appropriate permission (including
-permission to publish presence and area) and on a trusted network or behind a
+permission to publish presence, mode and area) and on a trusted network or behind a
 secured reverse proxy. The game server's existing direct listener settings
 control its network exposure. Until a game
 sends a summary or a supported save is uploaded, VP and loot are unknown, not
@@ -90,7 +90,8 @@ the online table remains available and the site retries loading it automatically
 Reload the website after replacing a map that was already loaded.
 
 Each marker counts mapped online players; the table beside the map shows all
-online players and their locations, including unknown or unmapped areas. Select a
+online players, their locations and their current Ranked or Scrimmage mode.
+Unknown modes and unknown or unmapped areas remain visible. Select a
 marker or mapped location by mouse, touch or keyboard to focus on that area, and
 use Show all areas to restore the full table. The map and table poll for updates
 every five seconds without reloading the page. A failed refresh leaves the
@@ -161,8 +162,10 @@ registered in a Pocket Kingdom room, excluding players who logged out or left.
 Its `location` is the current live area name from `area.dat` in `pk_game_data`,
 or `Area N` if the name is unavailable, or null until the game reports an area.
 `areaId` is the non-negative live area number, or null if unknown; older
-snapshots may omit it. The name lookup works without save sync. The website
-displays the map and online table first and refreshes them every 30 seconds.
+snapshots may omit it. `mode` is `Ranked` or `Scrimmage` according to the
+current room's lobby, or null in other lobbies or when unknown; older snapshots
+may omit it. The name lookup works without save sync. The website
+displays the map and online table first and refreshes them every five seconds.
 Older snapshots without `onlineUsers` show that live presence is unavailable.
 Live areas may differ from save-derived profile locations.
 

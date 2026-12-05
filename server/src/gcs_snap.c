@@ -1909,6 +1909,25 @@ gc_u32 gcs_snap_room_of(const gcs_snap *s, gc_u32 uid)
     return 0;
 }
 
+const char *gcs_snap_room_lobby_name(const gcs_snap *s, gc_u32 room)
+{
+    int i, j;
+    if (!s || !room) {
+        return NULL;
+    }
+    for (i = 0; i < GCSS_MAX_ROOMS; i++) {
+        if (s->rooms[i].used && s->rooms[i].id == room) {
+            for (j = 0; j < GCSS_MAX_LOBBIES; j++) {
+                if (s->lobbies[j].used && s->lobbies[j].id == s->rooms[i].lobby) {
+                    return s->lobbies[j].name;
+                }
+            }
+            break;
+        }
+    }
+    return NULL;
+}
+
 gc_u32 gcs_snap_room_owner(const gcs_snap *s, gc_u32 room)
 {
     int i;
