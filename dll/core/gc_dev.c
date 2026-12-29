@@ -1822,11 +1822,10 @@ int gcd_v2_send(gcd_dev *d, int id, const gc_u8 *data, size_t len, gc_u32 now)
         id = GC_SLOT_HOST;
     } else if (d->role == GCD_ROLE_HOST) {
         if (id == GCD_ALL) {
-            int i, r = GCD_KErrNone, n = 0;
+            int i, r = GCD_KErrNone;
             for (i = 1; i < GC_MAX_PLAYERS; i++) {
                 if (d->peer[i].connected2) {
                     int e = send_queued(d, buf, gc_msg_encode_data((gc_u8)i, GC_CH_GAME, data, len, buf, sizeof(buf)));
-                    n++;
                     if (e != GCD_KErrNone) {
                         r = e;
                     }

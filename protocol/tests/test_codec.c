@@ -38,7 +38,7 @@ static void test_cobs_vectors(void)
 
 static void test_cobs_long_runs(void)
 {
-    gc_u8 in[1000], enc[1100], dec[1000];
+    gc_u8 in[1000] = { 0 }, enc[1100], dec[1000];
     size_t len, n, k;
     for (len = 0; len < 600; len += 37) {
         for (k = 0; k < len; k++) {

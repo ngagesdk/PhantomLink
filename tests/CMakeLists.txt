@@ -14,7 +14,7 @@ option(GC_SANITIZE "Build with ASan/UBSan" OFF)
 set(ROOT ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-    add_compile_options(-Wall -Wextra -g)
+    add_compile_options(-Wall -Wextra -g -UNDEBUG) # some tests check with assert
     if(GC_SANITIZE)
         add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
         add_link_options(-fsanitize=address,undefined)
@@ -178,6 +178,8 @@ target_include_directories(test_ppp_e2e_esp32 PRIVATE ${ROOT}/protocol/include $
 target_compile_definitions(test_ppp_e2e_esp32 PRIVATE GC_TCP_TXBUF=1536 GC_TCP_CONNS=4 GC_PPP_MRU=1100
     GC_IP_MTU=1100 GC_PPP_TXBUF=256)
 add_test(NAME e2e_ppp_esp32_config COMMAND test_ppp_e2e_esp32)
+# They write the same file
+set_tests_properties(e2e_ppp e2e_ppp_small_buffers e2e_ppp_esp32_config PROPERTIES RESOURCE_LOCK ppp_e2e_accounts)
 
 add_executable(test_tcp_output ${ROOT}/tests/sim/test_tcp_output.c)
 target_include_directories(test_tcp_output PRIVATE ${ROOT}/firmware/src)
