@@ -43,7 +43,6 @@
 typedef struct
 {
     gc_u32 uid;
-    gc_u8 tag;       /* 7 bit message counter, echoed in type 33 */
     gc_u16 ack_perm; /* last acknowledgement: 23/34 count, 32 count */
     gc_u16 ack_cmds;
     gc_u8 *bundle; /* commands of the others, not sent yet */
@@ -66,7 +65,7 @@ typedef struct
 typedef struct
 {
     int used;
-    int classic; /* Pathway to Glory (6R72): no restart bit, no tag */
+    int classic; /* Pathway to Glory (6R72): no restart bit, no piece number */
     gc_u32 room;
     gc_u32 host;   /* 0: none yet or left */
     int host_gone; /* the host left: the game is over for everybody */
@@ -233,7 +232,7 @@ static void send_to(gcs_ptg *p, game *g, player *pl, gc_u8 type, const gc_u8 *d,
     const gc_u8 *src = d;
     size_t total = n, off = 0, first;
     int pack = type == GCS_PTG_SYNCS || type == GCS_PTG_PERM || 4 + n > WIRE_MAX;
-    gc_u8 h0, h1;
+    gc_u8 h0, h1, piece = 0;
     if (!pl || !pl->uid || !p->snap) {
         return;
     }
@@ -257,7 +256,7 @@ static void send_to(gcs_ptg *p, game *g, player *pl, gc_u8 type, const gc_u8 *d,
     if (g->classic) {
         /* Pathway to Glory takes the whole first byte as the type (more
          * than 51 is an error) and the whole header as the queue number
-         * (6R72.APP 0x79884): no restart bit, no tag */
+         * (6R72.APP 0x79884): no restart bit, no piece number */
         h0 = type;
         h1 = (gc_u8)(pack ? 0x80 : 0);
     } else {
@@ -265,8 +264,7 @@ static void send_to(gcs_ptg *p, game *g, player *pl, gc_u8 type, const gc_u8 *d,
          * counters and takes the message even after it dropped its
          * queues (6R82.APP 0x845a8 sets the drop flag, 0x84c44 clears it) */
         h0 = (gc_u8)(type | 0x80);
-        h1 = (gc_u8)((pl->tag & 0x7f) | (pack ? 0x80 : 0));
-        pl->tag = (gc_u8)((pl->tag + 1) & 0x7f);
+        h1 = (gc_u8)(pack ? 0x80 : 0); /* bits 0..6: which piece, from 0 */
     }
     w[0] = h0;
     w[1] = h1;
@@ -286,6 +284,12 @@ static void send_to(gcs_ptg *p, game *g, player *pl, gc_u8 type, const gc_u8 *d,
     off = first;
     while (off < total) {
         size_t k = total - off < GCS_PTG_FRAG ? total - off : GCS_PTG_FRAG;
+        /* a build with its checks compiled in (6R82 v07115) stops with
+         * "pCounter == 0" when this is not the number of the piece */
+        if (!g->classic) {
+            piece = (gc_u8)((piece + 1) & 0x7f);
+            w[1] = (gc_u8)((h1 & 0x80) | piece);
+        }
         put16(w + 2, (gc_u16)k);
         memcpy(w + 4, src + off, k);
         gcs_snap_send_game_data(p->snap, pl->uid, w, 4 + k);

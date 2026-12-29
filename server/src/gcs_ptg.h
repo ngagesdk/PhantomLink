@@ -16,7 +16,8 @@
  *
  *     u16 LE header   bits 0..6 message type (0..54)
  *                     bit 7     the server restarts its sync counters
- *                     bits 8..14 tag, echoed in the acknowledgement
+ *                     bits 8..14 number of the piece from 0, echoed in the
+ *                     acknowledgement
  *                     bit 15    zlib compressed
  *     u16 LE length   of the data (compressed: of the zlib stream)
  *     data
@@ -67,7 +68,7 @@ extern "C" {
  * services retrieval2955 and reporter2955) */
 #define GCS_PTG_GAME_CLASS 2955
 /* Pathway to Glory (6R72, v1.03; ArenaFramework 2.01.054): the same
- * network layer without the restart bit and the tag in the header;
+ * network layer without the restart bit and the piece number in the header;
  * arena.amr: im.ptg.redlynx.sf.yav4.com, snap.ptg.redlynx.sf.yav4.com,
  * retrieval43520 / reporter43520 */
 #define GCS_PTG1_GAME_CLASS 43520

@@ -943,7 +943,7 @@ Message, both directions, little endian:
 
 | Offset | Size | Meaning                                                               |
 | ------ | ---- | --------------------------------------------------------------------- |
-| 0      | u16  | bits 0..6 type, bit 7 "restart counters", bits 8..14 tag, bit 15 zlib |
+| 0      | u16  | bits 0..6 type, bit 7 "restart counters", bits 8..14 piece, bit 15 zlib |
 | 2      | u16  | data length (compressed: length of the zlib stream)                   |
 | 4      |      | data (compressed: u32 unpacked size, then the zlib stream)            |
 
@@ -953,14 +953,17 @@ Message, both directions, little endian:
   than 600 bytes comes in pieces of the same header; the first carries
   the total length, then 596 data bytes per piece (compressed: the first
   piece 592 after the u32 size). Compressed messages are inflated with
-  the game's zlib 1.1.4 (at most 200000 bytes unpacked).
+  the game's zlib 1.1.4 (at most 200000 bytes unpacked). Bits 8..14 are the
+  number of the piece within its message, from 0: a build with its checks
+  compiled in (v07115) stops with "Assertion failed! Gprssocketepoc.cpp: 651
+  (pCounter == 0)" at any other. Whether v1.05 looks at it is not known.
 - Type 32 and type 34 are bundles of `{u16 length, data}` entries; the
   game puts them into the queues of type 16 and type 21. After every
   type 34 it queues an empty 35, after every 23 an empty 41. Quirk: a
   type 34 that is neither split nor compressed is queued as it is, so the
   server always sends 34 compressed.
 - For every 23, 32 and 34 the game answers type 33 {u16 count of 23/34,
-  u16 count of 32, u16 tag of the message, u16}. Bit 7 resets both counts
+  u16 count of 32, u16 piece number of the message, u16}. Bit 7 resets both counts
   and the drop flag that slot +0x18 sets; the server sets it on every
   message so nothing is dropped after the game flushed its queues.
 - **The game server speaks first.** After ArenaFramework's game start
@@ -1189,12 +1192,12 @@ differences:
 
 - The whole first header byte is the type; above 51 the game treats the
   message as an error. There is no restart bit (no drop flag either).
-- The queue number is the whole header with bit 15 removed, so the tag
+- The queue number is the whole header with bit 15 removed, so the piece
   bits must be 0 (the acknowledgement still copies them).
 - Type 50 always ends the connection, whatever the code.
 
 The server registers both games (`gcs_ptg_game()`, `gcs_ptg1_game()`)
-and leaves out the restart bit and the tag for 43520. Its lobbies are
+and leaves out the restart bit and the piece number for 43520. Its lobbies are
 also `Freestyle,Ranked`; gcs_snap.c now keeps lobbies per game class, so
 that Worms World Party and the two Pathway to Glory games each get their
 own "Freestyle" and "Ranked" (before, the first game to register owned

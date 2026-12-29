@@ -7,7 +7,7 @@
  *  game's network layer (6R82.APP 0x84b9c) and checks the server
  *  against it:
  *
- *   - header bits (type, restart, tag, zlib), pieces of 596 bytes, zlib
+ *   - header bits (type, restart, piece number, zlib), pieces of 596 bytes, zlib
  *     messages, bundles of commands (32 -> 16) and of synchronisation
  *     records (34 -> 21, then the game's own 35), permanent damage data
  *     (23, then the game's own 41), acknowledgements (33)
@@ -56,6 +56,7 @@ typedef struct
     gc_u8 *buf[55];
     size_t total[55], off[55];
     int left[55], packed[55];
+    int piece[55]; /* number of the last piece */
     gc_u32 usize[55];
     gc_u16 c23, c32; /* +736, +738 */
     int drop;        /* +740 */
@@ -205,6 +206,11 @@ static void client_input(ptg_client *c, const gc_u8 *m, size_t n)
     if (type == GCS_PTG_STATUS) {
         c->status = rd16(m + 2) > 1 ? rd16(m + 4) : 0;
         return;
+    }
+    /* a build with its checks compiled in stops at a wrong number */
+    c->piece[type] = c->left[type] ? c->piece[type] + 1 : 0;
+    if (!c->classic && ((h >> 8) & 0x7f) != (c->piece[type] & 0x7f)) {
+        c->bad++;
     }
     if (c->left[type]) {
         size_t k;
