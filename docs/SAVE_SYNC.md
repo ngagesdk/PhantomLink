@@ -92,6 +92,36 @@ maximum of 16 simultaneous connections and a 30-second total connection deadline
 rate-limit per public client at the proxy, not by loopback address. Proxy-generated
 errors can differ from the backend errors below.
 
+## Through a bridge, for N-Gages
+
+An N-Gage cannot do TLS. With
+
+```ini
+sync_tunnel = 1
+```
+
+(default 0; needs `sync_port` and `sync_dir`) the server also answers the
+requests below on TCP port 9843 *inside* the tunnel that a bridge carries for a
+registered N-Gage ([ARENA.md](ARENA.md)). The number is fixed and has nothing to
+do with `sync_port`. No port of the computer is opened for it, and the loopback
+listener stays as it is.
+
+**This is not encrypted.** The Basic credentials, the save and the N-Gage's ID
+go over the link from the bridge to the server as they are, like everything
+else of the Arena there. Anybody who can read that link can take the account's
+password and its save. Enable it only if the bridges reach the server over a
+trusted network or a VPN, or if that risk is acceptable, and set an
+`access_key`. Use no password that is used elsewhere.
+
+The contract is the same, with the same accounts, revisions and limits for
+failed logins, which count together with those of the HTTPS side. Different are:
+
+* An archive has 65,536 bytes at most. A larger one, also one stored over
+  HTTPS, gives `413 Content Too Large`; a save with its identity takes about
+  11 KB.
+* 2 connections for each N-Gage and 16 for all; more are reset.
+* A connection whose request is not complete after 30 seconds is reset.
+
 ## HTTP contract
 
 All paths below are relative to the HTTPS origin. Use HTTP Basic

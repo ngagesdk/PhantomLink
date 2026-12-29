@@ -74,6 +74,14 @@ target_link_libraries(test_pk gc_server_core)
 target_include_directories(test_pk PRIVATE ${ROOT}/protocol/tests)
 add_test(NAME server_pk COMMAND test_pk)
 
+if(UNIX)
+    # save sync through the tunnel, with the real storage
+    add_executable(test_sync_tunnel server/test_sync_tunnel.c ${ROOT}/server/src/gcs_sync.c)
+    target_link_libraries(test_sync_tunnel gc_server_core)
+    target_include_directories(test_sync_tunnel PRIVATE ${ROOT}/protocol/tests)
+    add_test(NAME server_sync_tunnel COMMAND test_sync_tunnel)
+endif()
+
 add_executable(test_wwp server/test_wwp.c)
 target_link_libraries(test_wwp gc_server_core)
 target_include_directories(test_wwp PRIVATE ${ROOT}/protocol/tests)

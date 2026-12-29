@@ -22,7 +22,8 @@
  *     the game servers behind it (Rifts: Promise of Power, gcs_rifts.h);
  *     other datagrams are logged,
  *   - TCP 8080: not Arena, the Habbo Console of Habbo Islands
- *     (gcs_habbo.h), with the same accounts.
+ *     (gcs_habbo.h), with the same accounts,
+ *   - TCP 9843: Pocket Kingdom save sync (gcs_sync.h), only if enabled.
  *
  *  It replaces tools/arena/arena_native.py.  Transport independent like
  *  gcs_core and gcs_arena: the core passes GCN messages in and sends the
@@ -55,6 +56,10 @@ typedef struct
 #define GCSN_MAX_CONNS   256   /* tunnelled TCP connections, all peers */
 #define GCSN_UDP_PARTS   16    /* datagrams being put together from parts */
 #define GCSN_MAX_REQUEST 16384 /* one HTTP request / pending XMPP input */
+#define GCSN_SYNC_PORT   9843  /* save sync in the tunnel, whatever sync_port is */
+#define GCSN_SYNC_CONNS  16    /* its connections, all peers */
+#define GCSN_SYNC_PEER   2     /* and those of one peer */
+#define GCSN_SYNC_MS     30000 /* until a request and its answer have to be done */
 
 /** accounts_file: where the shared Arena accounts and their profile data
  *  are kept (gcs_accounts.h); rifts_file: the Rifts game server's data
@@ -77,6 +82,19 @@ void gcs_native_set_pk_web_root(gcs_native *n, const char *dir);
 /** Resolve live Pocket Kingdom area IDs to UTF-8 names; NULL or empty means unknown.
  *  The callback and context must remain valid until replaced or the native server is destroyed. */
 void gcs_native_set_pk_area_lookup(gcs_native *n, const char *(*lookup)(void *ctx, int area), void *ctx);
+
+/** What answers connections to GCSN_SYNC_PORT. */
+typedef struct
+{
+    /** a new connection; NULL refuses it */
+    void *(*open)(void *ctx);
+    /** bytes of the request: 0 more are needed, 1 *answer is to be sent (valid
+     *  until close), below 0 an error */
+    int (*input)(void *ctx, void *call, const gc_u8 *data, size_t len, const gc_u8 **answer, size_t *answer_len);
+    void (*close)(void *ctx, void *call);
+} gcs_native_sync;
+/** Without this call the port is refused. */
+void gcs_native_set_sync(gcs_native *n, const gcs_native_sync *hooks, void *ctx);
 
 /** A GCN message from a registered peer (key: the core's peer). */
 void gcs_native_input(gcs_native *n, void *key, const gc_u8 *data, size_t len);

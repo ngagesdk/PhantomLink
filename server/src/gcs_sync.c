@@ -1,6 +1,7 @@
 /* Optional local-only PhantomKingdom archive service. */
 #include "gcs_sync.h"
 #include "gcs_accounts.h"
+#include "gcs_native.h"
 
 #ifdef _WIN32
 /* The durable POSIX storage implementation is not available on Windows. */
@@ -19,6 +20,11 @@ void gcs_sync_set_save_listener(gcs_sync *s, gcs_sync_save_fn fn, void *ctx)
     (void)s;
     (void)fn;
     (void)ctx;
+}
+void gcs_sync_attach(gcs_sync *s, struct gcs_native *n)
+{
+    (void)s;
+    (void)n;
 }
 void gcs_sync_poll(gcs_sync *s, gc_u32 now)
 {
@@ -48,6 +54,9 @@ void gcs_sync_destroy(gcs_sync *s) { (void)s; }
 
 #define SYNC_LIMIT     (1024u * 1024u)
 #define HEADER_LIMIT   8192u
+/* An archive through the tunnel: a save and its identity take 16 KB at most,
+ * and the answer has to fit into the queue of the bridge's messages. */
+#define TUNNEL_LIMIT   (64u * 1024u)
 #define CLIENTS        16
 #define TIMEOUT_MS     30000u
 #define ROUTE          "/v1/phantom-kingdom/save"
@@ -71,6 +80,7 @@ typedef struct
     int fd;
     gc_u32 started;
     unsigned char *in, *out;
+    size_t limit; /* largest archive */
     size_t used, head, length, out_len, sent;
     int parsed, put, create;
     uint64_t expected;
@@ -437,7 +447,7 @@ static int parse_headers(gcs_sync *s, client *c)
             return 0;
         }
     }
-    if (length > SYNC_LIMIT) {
+    if (length > c->limit) {
         error(c, 413, "Content Too Large");
         return 0;
     }
@@ -555,6 +565,11 @@ static void execute(gcs_sync *s, client *c)
             return;
         }
         size = (size_t)st.st_size - 8;
+        if (!c->put && size > c->limit) {
+            close(fd);
+            error(c, 413, "Content Too Large");
+            return;
+        }
         if (!c->put) {
             body = (unsigned char *)malloc(size ? size : 1);
             if (!body || !read_all(fd, body, size)) {
@@ -629,6 +644,32 @@ static void execute(gcs_sync *s, client *c)
     response(c, exists ? 200 : 201, exists ? "OK" : "Created", newrev, NULL, 0);
 }
 
+/* How much of the request can come next. */
+static size_t request_cap(const client *c) { return c->parsed ? c->head + c->length : HEADER_LIMIT; }
+
+/* The request buffer has grown: answers the request once it is complete. */
+static void received(gcs_sync *s, client *c)
+{
+    if (!c->parsed) {
+        size_t i;
+        for (i = 0; i + 3 < c->used; i++) {
+            if (!memcmp(c->in + i, "\r\n\r\n", 4)) {
+                c->head = i + 4;
+                c->in[c->head - 2] = 0;
+                if (!parse_headers(s, c)) {
+                    return;
+                }
+                break;
+            }
+        }
+    }
+    if (c->parsed && c->used > c->head + c->length) {
+        error(c, 400, "Bad Request");
+    } else if (c->parsed && c->used == c->head + c->length) {
+        execute(s, c);
+    }
+}
+
 static void service(gcs_sync *s, client *c, gc_u32 now)
 {
     if ((gc_u32)(now - c->started) >= TIMEOUT_MS) {
@@ -648,7 +689,7 @@ static void service(gcs_sync *s, client *c, gc_u32 now)
         return;
     }
     {
-        size_t cap = c->parsed ? c->head + c->length : HEADER_LIMIT;
+        size_t cap = request_cap(c);
         ssize_t n;
         if (c->used == cap) {
             if (!c->parsed) {
@@ -670,24 +711,68 @@ static void service(gcs_sync *s, client *c, gc_u32 now)
             return;
         }
         c->used += (size_t)n;
-        if (!c->parsed) {
-            size_t i;
-            for (i = 0; i + 3 < c->used; i++) {
-                if (!memcmp(c->in + i, "\r\n\r\n", 4)) {
-                    c->head = i + 4;
-                    c->in[c->head - 2] = 0;
-                    if (!parse_headers(s, c)) {
-                        return;
-                    }
-                    break;
-                }
-            }
+        received(s, c);
+    }
+}
+
+/* ---- requests through a bridge's tunnel (gcs_native_sync) ---- */
+
+static void *tunnel_open(void *ctx)
+{
+    client *c = (client *)calloc(1, sizeof(*c));
+    (void)ctx;
+    if (!c) {
+        return NULL;
+    }
+    c->fd = -1;
+    c->limit = TUNNEL_LIMIT;
+    c->in = (unsigned char *)malloc(HEADER_LIMIT + TUNNEL_LIMIT + 1);
+    if (!c->in) {
+        free(c);
+        return NULL;
+    }
+    return c;
+}
+
+static int tunnel_input(void *ctx, void *call, const gc_u8 *data, size_t len, const gc_u8 **answer, size_t *answer_len)
+{
+    gcs_sync *s = (gcs_sync *)ctx;
+    client *c = (client *)call;
+    while (len && c->in && !c->out) {
+        size_t k = request_cap(c) - c->used;
+        if (!k) {
+            error(c, 431, "Request Header Fields Too Large");
+            break;
         }
-        if (c->parsed && c->used > c->head + c->length) {
-            error(c, 400, "Bad Request");
-        } else if (c->parsed && c->used == c->head + c->length) {
-            execute(s, c);
+        if (k > len) {
+            k = len;
         }
+        memcpy(c->in + c->used, data, k);
+        c->used += k;
+        data += k;
+        len -= k;
+        received(s, c);
+    }
+    if (c->out) {
+        *answer = c->out;
+        *answer_len = c->out_len;
+        return 1;
+    }
+    return c->in ? 0 : -1; /* no memory for the answer */
+}
+
+static void tunnel_close(void *ctx, void *call)
+{
+    (void)ctx; /* may be gone already */
+    close_client((client *)call);
+    free(call);
+}
+
+void gcs_sync_attach(gcs_sync *s, struct gcs_native *n)
+{
+    static const gcs_native_sync hooks = { tunnel_open, tunnel_input, tunnel_close };
+    if (s) {
+        gcs_native_set_sync(n, &hooks, s);
     }
 }
 
@@ -832,6 +917,7 @@ void gcs_sync_poll(gcs_sync *s, gc_u32 now)
             continue;
         }
         s->clients[i].fd = fd;
+        s->clients[i].limit = SYNC_LIMIT;
         s->clients[i].started = now;
     }
     for (i = 0; i < CLIENTS; i++) {

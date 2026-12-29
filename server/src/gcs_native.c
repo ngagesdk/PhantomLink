@@ -43,6 +43,7 @@
 #define K_OTHER 0
 #define K_HTTP  1
 #define K_XMPP  2
+#define K_SYNC  3
 
 /* Profile fields in view order, stored under their request names. The client
  * sends game types as favMusic and music as editFavorites. */
@@ -96,6 +97,8 @@ typedef struct
     int xmpp_online;   /* initial presence sent */
     gc_u32 xmpp_since; /* order of the SegaChat logins */
     char *xmpp_pres;   /* children of the last presence (ext_pres ...) */
+    void *sync;        /* K_SYNC: the request, see gcs_native_sync */
+    gc_u32 opened;     /* K_SYNC: when */
 } conn;
 
 /* A Community login seen on a peer.  A bridge carries one N-Gage, but a
@@ -158,6 +161,8 @@ struct gcs_native
     char pk_web[256];               /* website assets and data.json output, "" disabled */
     const char *(*pk_area_lookup)(void *ctx, int area);
     void *pk_area_ctx;
+    gcs_native_sync sync; /* save sync, open NULL: off */
+    void *sync_ctx;
     gc_u32 now;
     gcs_native_stats st;
 };
@@ -512,6 +517,9 @@ static void conn_free(gcs_native *n, conn *c)
             gcs_snap_user_closed(n->snap, c->xmpp_user);
         }
         xmpp_offline(n, c);
+    }
+    if (c->sync) {
+        n->sync.close(n->sync_ctx, c->sync);
     }
     free(c->buf);
     free(c->xmpp_pres);
@@ -2593,9 +2601,47 @@ static conn *conn_find(gcs_native *n, void *key, gc_u16 id)
     return NULL;
 }
 
+/* A connection to the save sync, NULL if there is none to be had. */
+static void *sync_open(gcs_native *n, const void *key)
+{
+    int i, all = 0, own = 0;
+    if (!n->sync.open) {
+        return NULL;
+    }
+    for (i = 0; i < GCSN_MAX_CONNS; i++) {
+        if (n->conns[i].used && n->conns[i].sync) {
+            all++;
+            own += n->conns[i].key == key;
+        }
+    }
+    return all < GCSN_SYNC_CONNS && own < GCSN_SYNC_PEER ? n->sync.open(n->sync_ctx) : NULL;
+}
+
+static void sync_input(gcs_native *n, conn *c, const gcn_msg *m)
+{
+    const gc_u8 *answer = NULL;
+    size_t len = 0;
+    int r = n->sync.input(n->sync_ctx, c->sync, m->data, m->len, &answer, &len);
+    if (r > 0) {
+        tcp_write(n, c, (const char *)answer, len);
+    }
+    if (r) {
+        n->sync.close(n->sync_ctx, c->sync);
+        c->sync = NULL;
+        tcp_close(n, c, r > 0 ? GCN_CLOSE_FIN : GCN_CLOSE_RESET);
+    }
+}
+
+void gcs_native_set_sync(gcs_native *n, const gcs_native_sync *hooks, void *ctx)
+{
+    n->sync = *hooks;
+    n->sync_ctx = ctx;
+}
+
 static void tcp_open(gcs_native *n, void *key, const gcn_msg *m)
 {
     int i;
+    void *sync = NULL;
     conn *c = conn_find(n, key, m->id);
     gcn_msg r;
     if (c) {
@@ -2603,7 +2649,10 @@ static void tcp_open(gcs_native *n, void *key, const gcn_msg *m)
     }
     for (i = 0; i < GCSN_MAX_CONNS && n->conns[i].used; i++) {
     }
-    if (i == GCSN_MAX_CONNS || (m->port != 80 && m->port != 5222 && m->port != GCSH_PORT)) {
+    if (i < GCSN_MAX_CONNS && m->port == GCSN_SYNC_PORT) {
+        sync = sync_open(n, key);
+    }
+    if (i == GCSN_MAX_CONNS || (m->port != 80 && m->port != 5222 && m->port != GCSH_PORT && !sync)) {
         LOG_W("tcp %u.%u.%u.%u:%u refused", m->addr[0], m->addr[1], m->addr[2], m->addr[3], m->port);
         memset(&r, 0, sizeof(r));
         r.type = GCN_MT_TCP_CLOSE;
@@ -2618,13 +2667,20 @@ static void tcp_open(gcs_native *n, void *key, const gcn_msg *m)
     c->key = key;
     c->id = m->id;
     c->port = m->port;
-    c->kind = m->port == 5222 ? K_XMPP : K_HTTP;
+    c->kind = sync ? K_SYNC : m->port == 5222 ? K_XMPP
+                                              : K_HTTP;
+    c->sync = sync;
+    c->opened = n->now;
     LOG_D("tcp %04x open to port %u", m->id, m->port);
 }
 
 static void tcp_data(gcs_native *n, conn *c, const gcn_msg *m)
 {
     if (c->kind == K_OTHER) {
+        return;
+    }
+    if (c->kind == K_SYNC) {
+        sync_input(n, c, m);
         return;
     }
     if (!c->buf) {
@@ -2893,7 +2949,13 @@ void gcs_native_input(gcs_native *n, void *key, const gc_u8 *data, size_t len)
 
 void gcs_native_poll(gcs_native *n, gc_u32 now)
 {
+    int i;
     n->now = now;
+    for (i = 0; i < GCSN_MAX_CONNS; i++) {
+        if (n->conns[i].used && n->conns[i].sync && (gc_u32)(now - n->conns[i].opened) >= GCSN_SYNC_MS) {
+            tcp_close(n, &n->conns[i], GCN_CLOSE_RESET);
+        }
+    }
     gcs_snap_poll(n->snap, now);
     gcs_ssx_poll(n->ssx, now);
 }
@@ -2986,6 +3048,9 @@ void gcs_native_destroy(gcs_native *n)
         return;
     }
     for (i = 0; i < GCSN_MAX_CONNS; i++) {
+        if (n->conns[i].sync) {
+            n->sync.close(n->sync_ctx, n->conns[i].sync);
+        }
         free(n->conns[i].buf);
         free(n->conns[i].xmpp_pres);
     }

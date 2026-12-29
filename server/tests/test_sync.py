@@ -225,7 +225,7 @@ def main():
             for index, name in enumerate(names):
                 itemdata[offset + index * 0x40:offset + (index + 1) * 0x40] = utf16_name(name, 0x40)
         (game_data / "itemdata.dat").write_bytes(itemdata)
-        options = ["--pk_web_root=" + str(web), "--pk_data=" + str(pk_data), "--pk_game_data=" + str(game_data)]
+        options = ["--sync_tunnel=1", "--pk_web_root=" + str(web), "--pk_data=" + str(pk_data), "--pk_game_data=" + str(game_data)]
         proc = start(p, bridge, accounts, directory, options)
         def player(loot=None):
             for _ in range(100):  # startup replay can finish after the port opens

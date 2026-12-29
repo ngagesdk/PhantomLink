@@ -913,6 +913,7 @@ typedef struct
     int status_interval;
     int sync_port;
     char sync_dir[256];
+    int sync_tunnel;
     char pk_game_data[256]; /* directory with the game's unit.dat and area.dat */
     int direct;             /* direct Arena clients (GPRS) */
     char direct_bind[64];
@@ -1055,6 +1056,7 @@ static int set_option(app_cfg *a, const char *key, const char *val)
     NUM("conn_rate", 1, 10000, g_conn_rate)
     NUM("limit_loopback", 0, 1, g_limit_loopback)
     NUM("sync_port", 0, 65535, a->sync_port)
+    NUM("sync_tunnel", 0, 1, a->sync_tunnel)
     NUM("direct", 0, 1, a->direct)
     NUM("direct_http_port", 0, 65535, a->direct_http_port)
     NUM("direct_xmpp_port", 0, 65535, a->direct_xmpp_port)
@@ -1125,6 +1127,7 @@ static void usage(const char *argv0)
            "  --access_key=TEXT    require this key from bridges (default none)\n"
            "  --arena_accounts=PATH Arena accounts, shared by all Arena games (empty: not kept)\n"
            "  --sync_port=N --sync_dir=DIR  optional loopback save sync (POSIX only; see docs/SAVE_SYNC.md)\n"
+           "  --sync_tunnel=0|1    save sync through the bridges, too, without encryption (default 0)\n"
            "  --rifts_data=PATH    Rifts: Promise of Power battles and turns (empty: not kept)\n"
            "  --habbo_data=PATH    Habbo Islands: Habbo Console friends and messages (empty: not kept)\n"
            "  --scores_data=PATH   Arena leaderboards and skill points over SegaChat (Ashen, Worms World Party; empty: not kept)\n"
@@ -1314,6 +1317,12 @@ int main(int argc, char *argv[])
         gcs_sync_set_save_listener(sync, sync_save_snapshot, gcs_native_pk(gcs_core_native(g_core)));
 #endif
         logmsg(2, "save sync listening on 127.0.0.1:%d", a.sync_port);
+        if (a.sync_tunnel) {
+            gcs_sync_attach(sync, gcs_core_native(g_core));
+            logmsg(2, "save sync also answers through the bridges, unencrypted");
+        }
+    } else if (a.sync_tunnel) {
+        logmsg(1, "sync_tunnel needs sync_port and sync_dir: no save sync");
     }
     for (i = 0; i < GCSD_MAX_CONNS; i++) {
         g_dconns[i].fd = SOCK_INVALID;
