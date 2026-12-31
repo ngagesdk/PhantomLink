@@ -4,7 +4,7 @@
 #   cmake --build build/server
 #
 # POSIX builds use zlib to inspect optional synced Pocket Kingdom saves and to
-# unpack nglinux; downloading that needs the program curl at run time.
+# unpack PhantomOS; downloading that needs the program curl at run time.
 
 cmake_minimum_required(VERSION 3.14) # target_link_options, CheckPIESupported
 project(gamecomms_server C)

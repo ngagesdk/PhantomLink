@@ -915,7 +915,7 @@ typedef struct
     int sync_port;
     char sync_dir[256];
     int sync_tunnel;
-    char nglinux_dir[256]; /* builds of nglinux from GitHub, "" none */
+    char nglinux_dir[256]; /* builds of PhantomOS from GitHub, "" none */
     char nglinux_url[256];
     char pk_game_data[256]; /* directory with the game's unit.dat and area.dat */
     int direct;             /* direct Arena clients (GPRS) */
@@ -1143,7 +1143,7 @@ static void usage(const char *argv0)
            "  --pk_data=PATH       Pocket Kingdom kingdoms and Global Auction (empty: not kept)\n"
            "  --pk_game_data=DIR   Pocket Kingdom game data for area, unit and item names (empty: unavailable)\n"
            "  --www_root=DIR       Arena device pages: news, support, lists (empty: placeholders)\n"
-           "  --nglinux_dir=DIR    where the newest nglinux from GitHub is kept for phones that ask for\n"
+           "  --nglinux_dir=DIR    where the newest PhantomOS from GitHub is kept for phones that ask for\n"
            "                       updates (default gamecomms-nglinux; empty: none; needs curl; POSIX only)\n"
            "  --nglinux_url=URL    another nglinux.zip than the newest release of ngage-emu\n"
            "  --pk_web_root=DIR    Pocket Kingdom site assets and data.json output (empty: disabled)\n"
@@ -1344,7 +1344,7 @@ int main(int argc, char *argv[])
         gcs_update_attach(updates, gcs_core_native(g_core));
 #ifndef _WIN32
         if (!updates) {
-            logmsg(1, "nglinux_url is not an address: no updates for nglinux");
+            logmsg(1, "nglinux_url is not an address: no updates for PhantomOS");
         }
 #endif
     }

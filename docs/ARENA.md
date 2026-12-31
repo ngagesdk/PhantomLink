@@ -154,8 +154,8 @@ see the reverse engineering notes below):
   when the client sends it; without it only for a request carrying the
   login's session cookie, never for the shared bridge/address fallback), the security question, and `errorCode 0` for every
   other operation (1 when the request does not belong to a logged in user).
-- `/nglinux/...`: builds of nglinux for phones that update themselves
-  (`nglinux_dir`, docs/BUILD.md, "Updates for nglinux").
+- `/nglinux/...`: builds of PhantomOS for phones that update themselves
+  (`nglinux_dir`, docs/BUILD.md, "Updates for PhantomOS").
 - Device pages (news, support, lists): served from the folder `www_root`
   when set, `www_root/<game class>/n-gage/...` before `www_root/n-gage/...`
   (game class of the user's SNAP login, e.g. 8053 for Rifts); without a

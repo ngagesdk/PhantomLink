@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""nglinux updates: the real server and curl, with a GitHub of its own on this computer."""
+"""PhantomOS updates: the real server and curl, with a GitHub of its own on this computer."""
 import http.client
 import http.server
 import io

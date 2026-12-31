@@ -1,8 +1,8 @@
 /** @file gcs_update.c
  *
- *  nglinux updates, see gcs_update.h.
+ *  PhantomOS updates, see gcs_update.h.
  *
- *  The folder has what a phone reads (device/nglinux/ui/update.h in
+ *  The folder has what a phone reads (device/phantomos/ui/update.h in
  *  ngage-emu, and update.py --publish there, which writes the same):
  *    index.txt   "nglinux 1 <build>", then "<crc32> <length> <name>" for each file
  *    <crc32>-<n> the files in pieces of 64 KB
@@ -577,7 +577,7 @@ static void start(gcs_update *u)
 {
     pid_t p = fork();
     if (p < 0) {
-        ulog(u, 1, "nglinux: cannot start a process: %s", strerror(errno));
+        ulog(u, 1, "PhantomOS: cannot start a process: %s", strerror(errno));
         return;
     }
     if (p == 0) {
@@ -671,25 +671,25 @@ void gcs_update_poll(gcs_update *u, gc_u32 now)
     u->child = 0;
     switch (r > 0 && WIFEXITED(status) ? WEXITSTATUS(status) : -1) {
     case LOOK_NEW:
-        ulog(u, 2, "nglinux: a new build is in %s", u->dir);
+        ulog(u, 2, "PhantomOS: a new build is in %s", u->dir);
         break;
     case LOOK_SAME:
-        ulog(u, 2, "nglinux: %s has the newest build", u->dir);
+        ulog(u, 2, "PhantomOS: %s has the newest build", u->dir);
         break;
     case LOOK_NO_CURL:
-        ulog(u, 1, "nglinux: no curl, phones get the last build that is here");
+        ulog(u, 1, "PhantomOS: no curl, phones get the last build that is here");
         break;
     case LOOK_NO_DOWNLOAD:
-        ulog(u, 1, "nglinux: cannot download %s, phones get the last build that is here", u->url);
+        ulog(u, 1, "PhantomOS: cannot download %s, phones get the last build that is here", u->url);
         break;
     case LOOK_BAD_ZIP:
-        ulog(u, 1, "nglinux: %s is damaged or not nglinux.zip, phones get the last build that is here", u->url);
+        ulog(u, 1, "PhantomOS: %s is damaged or not nglinux.zip, phones get the last build that is here", u->url);
         break;
     case LOOK_NO_FOLDER:
-        ulog(u, 1, "nglinux: cannot write to %s", u->dir);
+        ulog(u, 1, "PhantomOS: cannot write to %s", u->dir);
         break;
     default:
-        ulog(u, 1, "nglinux: looking for a new build was stopped");
+        ulog(u, 1, "PhantomOS: looking for a new build was stopped");
         break;
     }
 }

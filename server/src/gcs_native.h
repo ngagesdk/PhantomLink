@@ -13,7 +13,7 @@
  *     and alert operations with per user profile data, the device pages
  *     (profile view, rankings, tournaments, activities and games generated
  *     by gcs_pages.h, other *_x.jsp lists empty, other pages a themed fallback),
- *     and the builds of nglinux (gcs_update.h),
+ *     and the builds of PhantomOS (gcs_update.h),
  *   - TCP 5222: SegaChat (Jabber): jabber:iq:auth checked against the
  *     same accounts, friends (roster, friend requests, presence with the
  *     Play Now ext_pres data, gcs_roster.h), messages between users (kept
@@ -98,7 +98,7 @@ typedef struct
 /** Without this call the port is refused. */
 void gcs_native_set_sync(gcs_native *n, const gcs_native_sync *hooks, void *ctx);
 
-/** Where the builds of nglinux come from, see gcs_update.h. */
+/** Where the builds of PhantomOS come from, see gcs_update.h. */
 typedef struct
 {
     /** a phone asks which build is the newest */

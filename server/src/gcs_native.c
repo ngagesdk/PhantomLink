@@ -165,7 +165,7 @@ struct gcs_native
     void *pk_area_ctx;
     gcs_native_sync sync; /* save sync, open NULL: off */
     void *sync_ctx;
-    char updates_dir[256]; /* builds of nglinux, "" none */
+    char updates_dir[256]; /* builds of PhantomOS, "" none */
     gcs_native_updates updates;
     void *updates_ctx;
     gc_u32 now;
@@ -994,7 +994,7 @@ static int www_answer(gcs_native *n, conn *c, const char *path, const char *user
     return 1;
 }
 
-/* ---- builds of nglinux ---- */
+/* ---- builds of PhantomOS ---- */
 
 #define UPDATES_PATH  "/nglinux/"
 #define UPDATES_INDEX "/nglinux/index.txt"

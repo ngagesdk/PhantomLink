@@ -1,6 +1,6 @@
 /** @file gcs_update.h
  *
- *  nglinux updates: the newest build from GitHub for N-Gages with Linux.
+ *  PhantomOS updates: the newest build from GitHub for N-Gages with Linux.
  *
  *  A phone asks for /nglinux/index.txt through its bridge (System, Options,
  *  Update Linux). The server then asks GitHub whether the release changed,
