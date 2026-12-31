@@ -233,7 +233,7 @@ foreach(sizing default esp32)
 endforeach()
 
 # real sockets: start gamecommsd, run gcsim against it
-add_executable(gamecommsd ${ROOT}/server/src/gcs_main.c ${ROOT}/server/src/gcs_sync.c)
+add_executable(gamecommsd ${ROOT}/server/src/gcs_main.c ${ROOT}/server/src/gcs_sync.c ${ROOT}/server/src/gcs_update.c)
 target_link_libraries(gamecommsd gc_server_core)
 if(WIN32)
     target_link_libraries(gamecommsd bcrypt)
@@ -270,6 +270,12 @@ if(Python3_FOUND)
         add_test(NAME server_sync COMMAND ${Python3_EXECUTABLE} ${ROOT}/server/tests/test_sync.py
                  $<TARGET_FILE:gamecommsd>)
         set_tests_properties(server_sync PROPERTIES TIMEOUT 120)
+        find_program(CURL_PROGRAM curl)
+        if(CURL_PROGRAM)
+            add_test(NAME server_update COMMAND ${Python3_EXECUTABLE} ${ROOT}/server/tests/test_update.py
+                     $<TARGET_FILE:gamecommsd>)
+            set_tests_properties(server_update PROPERTIES TIMEOUT 120)
+        endif()
     endif()
     add_test(NAME server_log_restart COMMAND ${Python3_EXECUTABLE} ${ROOT}/tests/net/run_server_log_test.py
              $<TARGET_FILE:gamecommsd>)

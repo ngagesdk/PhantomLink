@@ -3,7 +3,8 @@
 #   cmake -S server -B build/server -DCMAKE_BUILD_TYPE=Release
 #   cmake --build build/server
 #
-# POSIX builds use zlib to inspect optional synced Pocket Kingdom saves.
+# POSIX builds use zlib to inspect optional synced Pocket Kingdom saves and to
+# unpack nglinux; downloading that needs the program curl at run time.
 
 cmake_minimum_required(VERSION 3.14) # target_link_options, CheckPIESupported
 project(gamecomms_server C)
@@ -22,7 +23,7 @@ add_library(gcs_core STATIC src/gcs_core.c src/gcs_arena.c src/gcs_native.c src/
 target_link_libraries(gcs_core PUBLIC gc_protocol)
 target_include_directories(gcs_core PUBLIC src)
 
-add_executable(gamecommsd src/gcs_main.c src/gcs_sync.c)
+add_executable(gamecommsd src/gcs_main.c src/gcs_sync.c src/gcs_update.c)
 target_link_libraries(gamecommsd PRIVATE gcs_core)
 if(WIN32)
     target_link_libraries(gamecommsd PRIVATE ws2_32)
@@ -98,6 +99,11 @@ if(GCS_BUILD_TESTS)
         if(Python3_Interpreter_FOUND)
             add_test(NAME server_sync COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_sync.py $<TARGET_FILE:gamecommsd>)
             set_tests_properties(server_sync PROPERTIES TIMEOUT 120)
+            find_program(GCS_CURL curl)
+            if(GCS_CURL)
+                add_test(NAME server_update COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_update.py $<TARGET_FILE:gamecommsd>)
+                set_tests_properties(server_update PROPERTIES TIMEOUT 120)
+            endif()
         endif()
     endif()
 endif()

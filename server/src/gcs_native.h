@@ -13,6 +13,7 @@
  *     and alert operations with per user profile data, the device pages
  *     (profile view, rankings, tournaments, activities and games generated
  *     by gcs_pages.h, other *_x.jsp lists empty, other pages a themed fallback),
+ *     and the builds of nglinux (gcs_update.h),
  *   - TCP 5222: SegaChat (Jabber): jabber:iq:auth checked against the
  *     same accounts, friends (roster, friend requests, presence with the
  *     Play Now ext_pres data, gcs_roster.h), messages between users (kept
@@ -60,6 +61,7 @@ typedef struct
 #define GCSN_SYNC_CONNS  16    /* its connections, all peers */
 #define GCSN_SYNC_PEER   2     /* and those of one peer */
 #define GCSN_SYNC_MS     30000 /* until a request and its answer have to be done */
+#define GCSN_UPDATES_MS  20000 /* a phone waits at most this long for a look at GitHub; it gives up after 30 s */
 
 /** accounts_file: where the shared Arena accounts and their profile data
  *  are kept (gcs_accounts.h); rifts_file: the Rifts game server's data
@@ -95,6 +97,17 @@ typedef struct
 } gcs_native_sync;
 /** Without this call the port is refused. */
 void gcs_native_set_sync(gcs_native *n, const gcs_native_sync *hooks, void *ctx);
+
+/** Where the builds of nglinux come from, see gcs_update.h. */
+typedef struct
+{
+    /** a phone asks which build is the newest */
+    void (*look)(void *ctx);
+    /** not known yet: the phone waits, GCSN_UPDATES_MS at most */
+    int (*busy)(void *ctx);
+} gcs_native_updates;
+/** Answer /nglinux/... from dir; a file in www_root comes first. */
+void gcs_native_set_updates(gcs_native *n, const char *dir, const gcs_native_updates *hooks, void *ctx);
 
 /** A GCN message from a registered peer (key: the core's peer). */
 void gcs_native_input(gcs_native *n, void *key, const gc_u8 *data, size_t len);

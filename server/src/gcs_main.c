@@ -58,6 +58,7 @@ static int sock_err(void) { return errno; }
 #include "gcs_native.h"
 #include "gcs_pk.h"
 #include "gcs_sync.h"
+#include "gcs_update.h"
 #ifndef _WIN32
 #include "gcs_pk_save.h"
 #endif
@@ -914,6 +915,8 @@ typedef struct
     int sync_port;
     char sync_dir[256];
     int sync_tunnel;
+    char nglinux_dir[256]; /* builds of nglinux from GitHub, "" none */
+    char nglinux_url[256];
     char pk_game_data[256]; /* directory with the game's unit.dat and area.dat */
     int direct;             /* direct Arena clients (GPRS) */
     char direct_bind[64];
@@ -1022,6 +1025,12 @@ static int set_option(app_cfg *a, const char *key, const char *val)
     }
     if (!strcmp(key, "habbo_data")) {
         return set_str(a->core.habbo_data, sizeof(a->core.habbo_data), val) ? 1 : -1;
+    }
+    if (!strcmp(key, "nglinux_dir")) {
+        return set_str(a->nglinux_dir, sizeof(a->nglinux_dir), val) ? 1 : -1;
+    }
+    if (!strcmp(key, "nglinux_url")) {
+        return set_str(a->nglinux_url, sizeof(a->nglinux_url), val) ? 1 : -1;
     }
     if (!strcmp(key, "pk_game_data")) {
         return set_str(a->pk_game_data, sizeof(a->pk_game_data), val) ? 1 : -1;
@@ -1134,6 +1143,9 @@ static void usage(const char *argv0)
            "  --pk_data=PATH       Pocket Kingdom kingdoms and Global Auction (empty: not kept)\n"
            "  --pk_game_data=DIR   Pocket Kingdom game data for area, unit and item names (empty: unavailable)\n"
            "  --www_root=DIR       Arena device pages: news, support, lists (empty: placeholders)\n"
+           "  --nglinux_dir=DIR    where the newest nglinux from GitHub is kept for phones that ask for\n"
+           "                       updates (default gamecomms-nglinux; empty: none; needs curl; POSIX only)\n"
+           "  --nglinux_url=URL    another nglinux.zip than the newest release of ngage-emu\n"
            "  --pk_web_root=DIR    Pocket Kingdom site assets and data.json output (empty: disabled)\n"
            "  --roster_data=PATH   SegaChat friends, friend requests and offline messages (empty: not kept)\n"
            "  --tournaments=PATH   tournament list for the Arena Play menu (see docs/ARENA.md)\n"
@@ -1168,6 +1180,7 @@ int main(int argc, char *argv[])
     app_cfg a;
     gcs_io io;
     gcs_sync *sync = NULL;
+    gcs_update *updates = NULL;
     sock_t lfd, ufd = SOCK_INVALID;
     sock_t dhttp = SOCK_INVALID, dxmpp = SOCK_INVALID, dhabbo = SOCK_INVALID;
     int i;
@@ -1179,6 +1192,8 @@ int main(int argc, char *argv[])
 
     memset(&a, 0, sizeof(a));
     snprintf(a.bind_addr, sizeof(a.bind_addr), "%s", "127.0.0.1");
+    snprintf(a.nglinux_dir, sizeof(a.nglinux_dir), "%s", "gamecomms-nglinux");
+    snprintf(a.nglinux_url, sizeof(a.nglinux_url), "%s", GCS_UPDATE_URL);
     a.port = GCS_DEFAULT_PORT;
     a.discovery = 1;
     a.status_interval = 300;
@@ -1323,6 +1338,15 @@ int main(int argc, char *argv[])
         }
     } else if (a.sync_tunnel) {
         logmsg(1, "sync_tunnel needs sync_port and sync_dir: no save sync");
+    }
+    if (a.nglinux_dir[0]) {
+        updates = gcs_update_create(a.nglinux_dir, a.nglinux_url, sync_log, NULL);
+        gcs_update_attach(updates, gcs_core_native(g_core));
+#ifndef _WIN32
+        if (!updates) {
+            logmsg(1, "nglinux_url is not an address: no updates for nglinux");
+        }
+#endif
     }
     for (i = 0; i < GCSD_MAX_CONNS; i++) {
         g_dconns[i].fd = SOCK_INVALID;
@@ -1501,6 +1525,7 @@ int main(int argc, char *argv[])
             }
         }
         gcs_sync_poll(sync, now);
+        gcs_update_poll(updates, now);
         gcs_core_poll(g_core, now);
         for (i = 0; i < MAX_CONNS; i++) {
             if (g_conns[i].used && g_conns[i].closing) {
@@ -1563,6 +1588,7 @@ int main(int argc, char *argv[])
     }
     gcs_sync_destroy(sync);
     gcs_core_destroy(g_core);
+    gcs_update_destroy(updates);
     sock_close(lfd);
     if (ufd != SOCK_INVALID) {
         sock_close(ufd);

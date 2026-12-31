@@ -40,10 +40,11 @@
 #define MAX_NAME  64
 #define MAX_PEERS 256 /* (peer, user) logins: bridges and direct clients */
 
-#define K_OTHER 0
-#define K_HTTP  1
-#define K_XMPP  2
-#define K_SYNC  3
+#define K_OTHER  0
+#define K_HTTP   1
+#define K_XMPP   2
+#define K_SYNC   3
+#define K_UPDATE 4 /* the request came, its answer waits for GitHub */
 
 /* Profile fields in view order, stored under their request names. The client
  * sends game types as favMusic and music as editFavorites. */
@@ -98,7 +99,7 @@ typedef struct
     gc_u32 xmpp_since; /* order of the SegaChat logins */
     char *xmpp_pres;   /* children of the last presence (ext_pres ...) */
     void *sync;        /* K_SYNC: the request, see gcs_native_sync */
-    gc_u32 opened;     /* K_SYNC: when */
+    gc_u32 opened;     /* K_SYNC: when; K_UPDATE: since when it waits */
 } conn;
 
 /* A Community login seen on a peer.  A bridge carries one N-Gage, but a
@@ -163,6 +164,9 @@ struct gcs_native
     void *pk_area_ctx;
     gcs_native_sync sync; /* save sync, open NULL: off */
     void *sync_ctx;
+    char updates_dir[256]; /* builds of nglinux, "" none */
+    gcs_native_updates updates;
+    void *updates_ctx;
     gc_u32 now;
     gcs_native_stats st;
 };
@@ -989,6 +993,57 @@ static int www_answer(gcs_native *n, conn *c, const char *path, const char *user
     return 1;
 }
 
+/* ---- builds of nglinux ---- */
+
+#define UPDATES_PATH  "/nglinux/"
+#define UPDATES_INDEX "/nglinux/index.txt"
+
+static void updates_file(gcs_native *n, conn *c, const char *path)
+{
+    size_t len = 0;
+    char *d = www_read(n, n->updates_dir, "", path + sizeof(UPDATES_PATH) - 2, &len);
+    LOG_D("http: %s %s %s", path, d ? "from" : "is not in", n->updates_dir);
+    http_answer_n(n, c, d, len, www_type(path), NULL);
+    free(d);
+}
+
+/* 1 when answered, or when it will be */
+static int updates_answer(gcs_native *n, conn *c, const char *path)
+{
+    if (!n->updates_dir[0] || strncmp(path, UPDATES_PATH, sizeof(UPDATES_PATH) - 1) || !www_path_ok(path)) {
+        return 0;
+    }
+    if (!strcmp(path, UPDATES_INDEX)) {
+        n->updates.look(n->updates_ctx);
+        if (n->updates.busy(n->updates_ctx)) {
+            c->kind = K_UPDATE;
+            c->opened = n->now;
+            return 1;
+        }
+    }
+    updates_file(n, c, path);
+    return 1;
+}
+
+static void updates_poll(gcs_native *n)
+{
+    int i;
+    for (i = 0; i < GCSN_MAX_CONNS; i++) {
+        conn *c = &n->conns[i];
+        if (c->used && c->kind == K_UPDATE &&
+            (!n->updates.busy(n->updates_ctx) || (gc_u32)(n->now - c->opened) >= GCSN_UPDATES_MS)) {
+            updates_file(n, c, UPDATES_INDEX);
+        }
+    }
+}
+
+void gcs_native_set_updates(gcs_native *n, const char *dir, const gcs_native_updates *hooks, void *ctx)
+{
+    copy_str(n->updates_dir, dir, sizeof(n->updates_dir));
+    n->updates = *hooks;
+    n->updates_ctx = ctx;
+}
+
 void gcs_native_set_www_root(gcs_native *n, const char *dir)
 {
     size_t l;
@@ -1582,7 +1637,7 @@ static int http_input(gcs_native *n, conn *c)
             profile_answer(n, c, path, user);
             return 1;
         }
-        if (www_answer(n, c, base, user)) {
+        if (www_answer(n, c, base, user) || updates_answer(n, c, base)) {
             return 1;
         }
         {
@@ -2676,7 +2731,7 @@ static void tcp_open(gcs_native *n, void *key, const gcn_msg *m)
 
 static void tcp_data(gcs_native *n, conn *c, const gcn_msg *m)
 {
-    if (c->kind == K_OTHER) {
+    if (c->kind == K_OTHER || c->kind == K_UPDATE) {
         return;
     }
     if (c->kind == K_SYNC) {
@@ -2956,6 +3011,7 @@ void gcs_native_poll(gcs_native *n, gc_u32 now)
             tcp_close(n, &n->conns[i], GCN_CLOSE_RESET);
         }
     }
+    updates_poll(n);
     gcs_snap_poll(n->snap, now);
     gcs_ssx_poll(n->ssx, now);
 }
