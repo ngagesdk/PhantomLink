@@ -592,7 +592,10 @@ static gcs_peer *peer_new(gcs_core *core, gcs_conn *conn)
     gc_link_default_cfg(&cfg, GC_ROLE_SERVER, 0);
     cfg.ka_ms = 5000;
     cfg.dead_ms = 20000;
-    cfg.rto_ms = 1000;
+    /* A bridge takes nothing more while its queue for the phone is full, and says
+     * nothing: what was refused comes again after this time. With 1000 a download
+     * came with 12 KB/s at most, however fast Bluetooth was. */
+    cfg.rto_ms = 300;
     cfg.rto_max_ms = 5000;
     ops.write = peer_link_write;
     ops.on_msg = peer_link_msg;
