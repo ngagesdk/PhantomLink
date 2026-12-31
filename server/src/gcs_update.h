@@ -7,6 +7,9 @@
  *  downloads it if so, and only then answers. What it has fetched is kept
  *  in a folder, which also answers while GitHub cannot be reached.
  *
+ *  The release also has patches, from the systems of some builds before to
+ *  the new one. A phone with one of these gets only the patch.
+ *
  *  All of it is done by a child process: curl for the download, as the
  *  server itself has no TLS, then the archive is unpacked and checked. The
  *  server goes on with everything else meanwhile. POSIX only.

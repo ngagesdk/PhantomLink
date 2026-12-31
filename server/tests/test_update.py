@@ -22,6 +22,7 @@ IMAGE = "ngboot/image.bin"
 
 class Release:
     data, etag, delay, status = b"", '"1"', 0, 200
+    patches = None
     requests, sent = 0, 0
 
 
@@ -33,6 +34,13 @@ class GitHub(http.server.BaseHTTPRequestHandler):
             self.send_header("Location", "/storage")
             self.send_header("Content-Length", "0")
             self.end_headers()
+            return
+        if self.path == "/nglinux-patches.zip":
+            data = Release.patches
+            self.send_response(404 if data is None else 200)
+            self.send_header("Content-Length", str(len(data or b"")))
+            self.end_headers()
+            self.wfile.write(data or b"")
             return
         time.sleep(Release.delay)
         same = self.headers.get("If-None-Match") == Release.etag
@@ -118,6 +126,25 @@ def phone(s):
     return lines[0][10:], files
 
 
+def patches(s):
+    """{(old, new): patch} as a phone would find them"""
+    found = {}
+    for line in s.get("/nglinux/patches.txt").decode("ascii").split("\n")[:-1]:
+        old, new, crc, size = line.split(" ")
+        data = b"".join(s.get("/nglinux/%s-%d" % (crc, i)) for i in range((int(size) + PIECE - 1) // PIECE))
+        assert len(data) == int(size) and zlib.crc32(data) == int(crc, 16), line
+        found[old, new] = data
+    return found
+
+
+def patch_zip(files):
+    b = io.BytesIO()
+    with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+    return b.getvalue()
+
+
 def build(n, image):
     info = b"Linux for the N-Gage\ncommit: %040x\n" % (n << 132)
     return {IMAGE: image, "nglinux/BUILD-INFO.txt": info, "nglinux/README.md": b"the same in each\n" * 9000, "nglinux/empty": b""}
@@ -163,6 +190,21 @@ def main():
         release(three, "three")
         again()
         assert phone(s)[1] == three and not (folder / old).exists()
+
+        # patches beside it, and they go with the build after the next
+        four, five = (build(n, os.urandom(PIECE + n)) for n in (4, 5))
+        p1, p2 = os.urandom(PIECE + 9), b"small"
+        for data, there in ((patch_zip({"1a2b-deadbeef": p1, "0-1": p2}), {("1a2b", "deadbeef"): p1, ("0", "1"): p2}), (None, {}), (b"<html>", {}),
+                            (patch_zip({"1a2b-deadbeef": p1, "../x-1": p2}), {}), (patch_zip({"1a2b-deadbeef0": p1}), {}), (patch_zip({"-1": p1}), {})):
+            Release.patches = data
+            release(four if there else five, os.urandom(4).hex())
+            again()
+            assert phone(s)[1] == (four if there else five) and patches(s) == there, there
+            assert (folder / ("%x-1" % zlib.crc32(p1))).exists() == (bool(there) or data is None)
+        Release.patches = None
+        release(three, "three again")
+        again()
+        assert phone(s)[1] == three
 
         # GitHub answers with an error, or with something else: the last one stays
         bad = bytearray(archive(one))

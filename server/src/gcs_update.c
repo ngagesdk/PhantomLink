@@ -6,6 +6,9 @@
  *  ngage-emu, and update.py --publish there, which writes the same):
  *    index.txt   "nglinux 1 <build>", then "<crc32> <length> <name>" for each file
  *    <crc32>-<n> the files in pieces of 64 KB
+ *    patches.txt "<crc32> <crc32> <crc32> <length>" for each patch: the system
+ *                that it is for, the one that it makes, and the patch, which
+ *                is there in pieces as well
  *    etag        what GitHub calls the release that this is
  *
  *  Copyright (c) 2026, Michael Fitzmayer. All rights reserved.
@@ -74,6 +77,8 @@ void gcs_update_destroy(gcs_update *u)
 #define PIECE         65536u
 #define INDEX_MAX     65536u
 #define IMAGE         "ngboot/image.bin"
+#define ZIP_NAME      "nglinux.zip"
+#define PATCHES_NAME  "nglinux-patches.zip" /* beside it */
 
 /* how the child ended */
 enum
@@ -207,6 +212,18 @@ static int name_ok(const char *name, size_t len)
     return 0;
 }
 
+/* "<crc32>-<crc32>": from this system to that one */
+static int patch_ok(const char *name, size_t len)
+{
+    static const char hex[] = "0123456789abcdef";
+    size_t i, k;
+    for (i = 0; i < len && name[i] && strchr(hex, name[i]); i++) {
+    }
+    for (k = i + 1; k < len && name[k] && strchr(hex, name[k]); k++) {
+    }
+    return i && i <= 8 && i < len && name[i] == '-' && k == len && k > i + 1 && k - i - 1 <= 8;
+}
+
 /* unpacks one file; c is its entry in the directory, which is complete */
 static int unpack(const unsigned char *z, size_t cd, const unsigned char *c, zfile *f)
 {
@@ -248,8 +265,8 @@ static int unpack(const unsigned char *z, size_t cd, const unsigned char *c, zfi
     return crc32(0, f->d, (uInt)f->len) == f->crc;
 }
 
-/* all files, the system last; returns how many, 0: this is not nglinux.zip */
-static int unzip(const unsigned char *z, size_t len, zfile *files)
+/* all files, the system last, or all patches; returns how many, 0: this is something else */
+static int unzip(const unsigned char *z, size_t len, zfile *files, int patches)
 {
     size_t end, cd, pos, total = 0;
     int entries, i, n = 0, image = -1;
@@ -280,7 +297,7 @@ static int unzip(const unsigned char *z, size_t len, zfile *files)
         if (nl && c[46 + nl - 1] == '/') {
             continue; /* a folder */
         }
-        if (n == FILES_MAX || !name_ok((const char *)c + 46, nl)) {
+        if (n == FILES_MAX || !(patches ? patch_ok : name_ok)((const char *)c + 46, nl)) {
             return 0;
         }
         memcpy(files[n].name, c + 46, nl);
@@ -296,6 +313,9 @@ static int unzip(const unsigned char *z, size_t len, zfile *files)
             image = n;
         }
         n++;
+    }
+    if (patches) {
+        return n;
     }
     if (image < 0) {
         return 0;
@@ -345,32 +365,66 @@ static int in_index(const char *index, const char *piece)
     return strstr(index, line) != NULL;
 }
 
-static int publish(const char *dir, const zfile *files, int n)
+/* or patches.txt? */
+static int in_patches(const char *list, const char *piece)
 {
-    char name[40], path[400], build[40];
-    char *index = (char *)malloc(INDEX_MAX), *old;
+    char word[16];
+    size_t k = strcspn(piece, "-");
+    if (!list || k > 8) {
+        return 0;
+    }
+    snprintf(word, sizeof(word), " %.*s ", (int)k, piece);
+    return strstr(list, word) != NULL;
+}
+
+static int write_pieces(const char *dir, const zfile *f)
+{
+    char name[40], path[400];
+    size_t k;
+    unsigned p;
+    for (k = 0, p = 0; k < f->len; k += PIECE, p++) {
+        size_t part = f->len - k < PIECE ? f->len - k : PIECE;
+        struct stat st;
+        snprintf(name, sizeof(name), "%lx-%u", f->crc, p);
+        if (file_path(path, sizeof(path), dir, name) && stat(path, &st) == 0 && (size_t)st.st_size == part) {
+            continue; /* the build before had the same file */
+        }
+        if (!write_all(dir, name, f->d + k, part)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int publish(const char *dir, const zfile *files, int n, const zfile *patches, int n_patches)
+{
+    char path[400], build[40];
+    char *index = (char *)malloc(INDEX_MAX), *list = (char *)malloc(INDEX_MAX), *old, *old_list;
     size_t at, len = 0;
     int i;
     DIR *d;
     struct dirent *e;
-    if (!index) {
+    if (!index || !list) {
+        return 0;
+    }
+    list[0] = 0;
+    for (i = 0, at = 0; i < n_patches; i++) {
+        size_t k = strcspn(patches[i].name, "-");
+        if (!write_pieces(dir, &patches[i]) || INDEX_MAX - at < 64) {
+            return 0;
+        }
+        at += (size_t)snprintf(list + at, INDEX_MAX - at, "%.*s %s %lx %lu\n", (int)k, patches[i].name,
+                               patches[i].name + k + 1, patches[i].crc, (unsigned long)patches[i].len);
+    }
+    old_list = (char *)read_all(dir, "patches.txt", INDEX_MAX, &len);
+    if (!write_all(dir, "patches.txt", list, at)) { /* first: with the old index none of them fits */
         return 0;
     }
     build_name(files, n, build, sizeof(build));
     at = (size_t)snprintf(index, INDEX_MAX, "nglinux 1 %s\n", build);
     for (i = 0; i < n; i++) {
-        size_t k;
-        unsigned p;
-        for (k = 0, p = 0; k < files[i].len; k += PIECE, p++) {
-            size_t part = files[i].len - k < PIECE ? files[i].len - k : PIECE;
-            struct stat st;
-            snprintf(name, sizeof(name), "%lx-%u", files[i].crc, p);
-            if (file_path(path, sizeof(path), dir, name) && stat(path, &st) == 0 && (size_t)st.st_size == part) {
-                continue; /* the build before had the same file */
-            }
-            if (!write_all(dir, name, files[i].d + k, part)) {
-                return 0;
-            }
+        if (!write_pieces(dir, &files[i])) {
+            return 0;
         }
         if (INDEX_MAX - at < sizeof(files[i].name) + 24) {
             return 0;
@@ -388,7 +442,8 @@ static int publish(const char *dir, const zfile *files, int n)
         size_t k = strspn(e->d_name, "0123456789abcdef");
         if (k && k <= 8 && e->d_name[k] == '-' && e->d_name[k + 1] &&
             !e->d_name[k + 1 + strspn(e->d_name + k + 1, "0123456789")] && !in_index(index, e->d_name) &&
-            !in_index(old, e->d_name) && file_path(path, sizeof(path), dir, e->d_name)) {
+            !in_index(old, e->d_name) && !in_patches(list, e->d_name) && !in_patches(old_list, e->d_name) &&
+            file_path(path, sizeof(path), dir, e->d_name)) {
             remove(path);
         }
     }
@@ -400,7 +455,7 @@ static int publish(const char *dir, const zfile *files, int n)
 
 /* ---- in the child: the download ---- */
 
-/* curl's exit code; 127 without curl */
+/* curl's exit code; 127 without curl. etag and etag_new can be NULL */
 static int run_curl(const char *url, const char *zip, const char *etag, const char *etag_new)
 {
     const char *proto = !strncmp(url, "https:", 6) ? "=https" : "=http,https";
@@ -422,8 +477,10 @@ static int run_curl(const char *url, const char *zip, const char *etag, const ch
     argv[n++] = "150";
     argv[n++] = "--max-filesize";
     argv[n++] = "33554432";
-    argv[n++] = "--etag-save";
-    argv[n++] = etag_new;
+    if (etag_new) {
+        argv[n++] = "--etag-save";
+        argv[n++] = etag_new;
+    }
     if (etag) {
         argv[n++] = "--etag-compare";
         argv[n++] = etag;
@@ -449,9 +506,28 @@ static int run_curl(const char *url, const char *zip, const char *etag, const ch
     return WIFEXITED(status) ? WEXITSTATUS(status) : 1;
 }
 
+/* the patches of the same release, how many; without them phones get all of the system */
+static int look_patches(const char *dir, const char *url, const char *zip, zfile *patches)
+{
+    char beside[sizeof(((gcs_update *)0)->url) + sizeof(PATCHES_NAME)];
+    size_t len = strlen(url), end = strlen(ZIP_NAME);
+    unsigned char *z;
+    int n;
+    if (len < end || strcmp(url + len - end, ZIP_NAME) != 0) {
+        return 0;
+    }
+    snprintf(beside, sizeof(beside), "%.*s%s", (int)(len - end), url, PATCHES_NAME);
+    n = run_curl(beside, zip, NULL, NULL);
+    z = n == 0 ? read_all(dir, "new.zip", ZIP_MAX, &len) : NULL;
+    remove(zip);
+    n = z ? unzip(z, len, patches, 1) : 0;
+    free(z);
+    return n;
+}
+
 static int look(const char *dir, const char *url)
 {
-    static zfile files[FILES_MAX];
+    static zfile files[FILES_MAX], patches[FILES_MAX];
     char zip[400], etag[400], etag_new[400], index[400];
     unsigned char *z;
     size_t len = 0;
@@ -480,12 +556,12 @@ static int look(const char *dir, const char *url)
     }
     z = read_all(dir, "new.zip", ZIP_MAX, &len);
     remove(zip);
-    n = z ? unzip(z, len, files) : 0;
+    n = z ? unzip(z, len, files, 0) : 0;
     if (!n) {
         remove(etag_new);
         return LOOK_BAD_ZIP;
     }
-    if (!publish(dir, files, n)) {
+    if (!publish(dir, files, n, patches, look_patches(dir, url, zip, patches))) {
         remove(etag_new);
         return LOOK_NO_FOLDER;
     }
