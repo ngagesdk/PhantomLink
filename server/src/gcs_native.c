@@ -97,6 +97,7 @@ typedef struct
     char xmpp_res[33]; /* resource of the SegaChat login */
     int xmpp_online;   /* initial presence sent */
     gc_u32 xmpp_since; /* order of the SegaChat logins */
+    int dir_watch;     /* asked for the directory: hears who comes and goes */
     char *xmpp_pres;   /* children of the last presence (ext_pres ...) */
     void *sync;        /* K_SYNC: the request, see gcs_native_sync */
     gc_u32 opened;     /* K_SYNC: when; K_UPDATE: since when it waits */
@@ -1987,6 +1988,45 @@ static void offline_msg(void *ctx, const char *from, long t, const char *stanza)
     xmpp_send(w->n, w->c, stanza);
 }
 
+/* ---- for the Arena app (docs/ARENA.md, "Arena app") ---- */
+
+#define NS_LOGIN     "phantomlink:login"
+#define NS_DIRECTORY "phantomlink:directory"
+#define NS_MESSAGE   "phantomlink:message"
+#define DIR_PAGE     40  /* users in one answer */
+#define APP_MAX_BODY 960 /* bytes of a message, UTF-8 */
+
+static int user_online(gcs_native *n, const char *user)
+{
+    conn *c = xmpp_conn_of(n, user);
+    return c && c->xmpp_online;
+}
+
+static void directory_user(sbuf *b, const char *user, int online)
+{
+    sb_str(b, "<user name='");
+    sb_xml(b, user);
+    sb_str(b, online ? "' online='1'/>" : "' online='0'/>");
+}
+
+/* tells everybody who looks at the directory about user */
+static void directory_push(gcs_native *n, const char *user, int online)
+{
+    int i;
+    for (i = 0; i < GCSN_MAX_CONNS; i++) {
+        conn *o = &n->conns[i];
+        sbuf b;
+        if (!o->used || o->kind != K_XMPP || !o->dir_watch || o->key == n->dying_key) {
+            continue;
+        }
+        memset(&b, 0, sizeof(b));
+        sb_fmt(&b, "<iq type='set' id='push%u'><query xmlns='" NS_DIRECTORY "'>", ++n->push_ctr);
+        directory_user(&b, user, online);
+        sb_str(&b, "</query></iq>");
+        xmpp_send_sb(n, o, &b);
+    }
+}
+
 /* the user of c goes offline: tell the friends */
 static void xmpp_offline(gcs_native *n, conn *c)
 {
@@ -2004,6 +2044,7 @@ static void xmpp_offline(gcs_native *n, conn *c)
         conn *newest = xmpp_conn_of(n, c->xmpp_user);
         if (!newest || newest == c) { /* no newer connection of the same user */
             gcs_roster_friends(n->roster, c->xmpp_user, pres_friend, &w);
+            directory_push(n, c->xmpp_user, 0);
         }
     }
     LOG_I("xmpp: '%s' offline", c->xmpp_user);
@@ -2061,6 +2102,7 @@ static void xmpp_presence(gcs_native *n, conn *c, const char *s, size_t len, siz
             gcs_roster_friends(n->roster, me, pres_friend, &w);
             if (first) {
                 LOG_I("xmpp: '%s' online (%d friends)", me, gcs_roster_friends(n->roster, me, NULL, NULL));
+                directory_push(n, me, 1);
                 gcs_roster_requests(n->roster, me, 1, pending_req, &w);
                 gcs_roster_take_messages(n->roster, me, offline_msg, &w);
             }
@@ -2296,8 +2338,14 @@ static void xmpp_browse(gcs_native *n, conn *c, const char *s, size_t taglen, co
     xmpp_send_sb(n, c, &b);
 }
 
+/* what became of a message */
+#define ROUTE_UNKNOWN   0 /* there is no such user */
+#define ROUTE_DELIVERED 1
+#define ROUTE_KEPT      2 /* until the user logs in */
+#define ROUTE_DROPPED   3
+
 /* a message to another user: delivered now, or kept until he logs in */
-static void xmpp_route_message(gcs_native *n, conn *c, const char *s, size_t len, size_t taglen, const char *to)
+static int xmpp_route_message(gcs_native *n, conn *c, const char *s, size_t len, size_t taglen, const char *to)
 {
     char target[GCSA_MAX_NAME + 1], type[24], id[64];
     conn *o;
@@ -2323,7 +2371,7 @@ static void xmpp_route_message(gcs_native *n, conn *c, const char *s, size_t len
             sb_str(&b, "><error code='404'>Not Found</error></message>");
             xmpp_send_sb(n, c, &b);
         }
-        return;
+        return ROUTE_UNKNOWN;
     }
     n->st.chat_messages++;
     o = xmpp_conn_of(n, target);
@@ -2332,12 +2380,12 @@ static void xmpp_route_message(gcs_native *n, conn *c, const char *s, size_t len
         restamp(&b, s, len, taglen, c->xmpp_user, c->xmpp_res, target, NULL);
         LOG_D("xmpp: message '%s' -> '%s'", c->xmpp_user, target);
         xmpp_send_sb(n, o, &b);
-        return;
+        return ROUTE_DELIVERED;
     }
     if (!strcmp(type, "error") || !strcmp(type, "groupchat") || !strcmp(type, "headline") ||
         !find_n(s, len, "<body")) {
         LOG_D("xmpp: message '%s' -> '%s' dropped (offline, no text)", c->xmpp_user, target);
-        return;
+        return ROUTE_DROPPED;
     }
     {
         char stamp[96];
@@ -2353,8 +2401,11 @@ static void xmpp_route_message(gcs_native *n, conn *c, const char *s, size_t len
     }
     if (!b.oom && b.d && gcs_roster_store_message(n->roster, target, c->xmpp_user, (long)time(NULL), b.d) == 0) {
         LOG_I("xmpp: message '%s' -> '%s' kept until '%s' logs in", c->xmpp_user, target, target);
+        free(b.d);
+        return ROUTE_KEPT;
     }
     free(b.d);
+    return ROUTE_DROPPED;
 }
 
 #define MAX_REPORT_ITEMS 32
@@ -2456,10 +2507,146 @@ static void xmpp_message(gcs_native *n, conn *c, const char *s, size_t len, size
     }
 }
 
+/* c belongs to user from now on */
+static void xmpp_logged_in(gcs_native *n, conn *c, const char *user, const char *res)
+{
+    if (c->xmpp_online) {
+        xmpp_offline(n, c);
+    }
+    copy_str(c->xmpp_user, user, sizeof(c->xmpp_user));
+    copy_str(c->xmpp_res, res, sizeof(c->xmpp_res));
+    c->dir_watch = 0;
+    c->xmpp_since = ++n->xmpp_ctr;
+    n->st.xmpp_logins++;
+    LOG_I("xmpp: login '%s'", c->xmpp_user);
+}
+
+/* The login of the Arena app: the rules of the games' Community login
+ * (gcs_accounts.h), but the answer says what is wrong, and an account is
+ * made only when the user has agreed to that (<create/>), so that a
+ * mistyped name does not become one. */
+static void app_login(gcs_native *n, conn *c, const char *s, size_t len, const char *idattr)
+{
+    char user[MAX_NAME], pw[GCSA_MAX_VALUE + 1], imei[64], canon[GCSA_MAX_NAME + 1];
+    const char *state;
+    time_t t = time(NULL);
+    struct tm *tm = gmtime(&t);
+    sbuf b;
+    int r;
+    user[0] = pw[0] = imei[0] = canon[0] = 0;
+    xml_field(s, len, "username", user, sizeof(user));
+    xml_field(s, len, "password", pw, sizeof(pw));
+    xml_field(s, len, "imei", imei, sizeof(imei));
+    if (!gcs_accounts_exists(n->acc, user, NULL) && user[0] && !find_n(s, len, "<create/>")) {
+        r = GCSA_UNKNOWN_USER;
+    } else {
+        r = gcs_accounts_login(n->acc, user, pw, imei);
+    }
+    if (r >= 0 && gcs_accounts_exists(n->acc, user, canon)) {
+        peer_user_set(n, c->key, canon);
+        xmpp_logged_in(n, c, canon, "Arena");
+    }
+    state = r == GCSA_OK             ? "ok"
+            : r == GCSA_CREATED      ? "created"
+            : r == GCSA_UNKNOWN_USER ? "unknown"
+            : r == GCSA_OTHER_DEVICE ? "device"
+            : r == GCSA_IMEI_TAKEN   ? "owner"
+            : r == GCSA_FULL         ? "full"
+            : r == GCSA_BAD_NAME     ? "name"
+                                     : "password";
+    LOG_I("app: login '%s': %s", user, gcs_accounts_result_str(r));
+    memset(&b, 0, sizeof(b));
+    sb_fmt(&b, "<iq type='result'%s><query xmlns='" NS_LOGIN "' state='%s' name='", idattr, state);
+    sb_xml(&b, canon);
+    if (tm) { /* for the times of kept messages */
+        sb_fmt(&b, "' time='%04d%02d%02dT%02d:%02d:%02d", tm->tm_year + 1900, tm->tm_mon + 1, tm->tm_mday, tm->tm_hour, tm->tm_min, tm->tm_sec);
+    }
+    sb_str(&b, "'/></iq>");
+    xmpp_send_sb(n, c, &b);
+}
+
+/* All accounts, DIR_PAGE at a time in the order they were made: from='N'
+ * is the first one wanted, the answer's next='N' the one after its last.
+ * Whoever asked is told of changes from then on. */
+static void app_directory(gcs_native *n, conn *c, const char *tag, size_t taglen, const char *idattr)
+{
+    char from[16];
+    int i, end, all = gcs_accounts_count(n->acc);
+    sbuf b;
+    attr(tag, taglen, "from", from, sizeof(from));
+    i = atoi(from);
+    i = i < 0 || i > all ? all : i;
+    end = all - i > DIR_PAGE ? i + DIR_PAGE : all;
+    c->dir_watch = 1;
+    memset(&b, 0, sizeof(b));
+    sb_fmt(&b, "<iq type='result'%s><query xmlns='" NS_DIRECTORY "' total='%d'", idattr, all);
+    if (end < all) {
+        sb_fmt(&b, " next='%d'", end);
+    }
+    sb_str(&b, ">");
+    for (; i < end; i++) {
+        const char *user = gcs_accounts_name_at(n->acc, i);
+        directory_user(&b, user, user_online(n, user));
+    }
+    sb_str(&b, "</query></iq>");
+    xmpp_send_sb(n, c, &b);
+}
+
+/* A text for another user, which goes on as the message that the games
+ * send. The answer says what became of it. */
+static void app_message(gcs_native *n, conn *c, const char *s, size_t len, size_t taglen, const char *idattr)
+{
+    static const char tag[] = "message type='chat'";
+    static const char *const states[] = { "unknown", "delivered", "kept", "failed" };
+    char to[96 * 6], body[APP_MAX_BODY + 2];
+    int r = ROUTE_DROPPED;
+    sbuf b;
+    attr(s + 1, taglen, "to", to, sizeof(to));
+    xml_unescape(to);
+    if (xml_field(s, len, "body", body, sizeof(body)) && body[0] && strlen(body) <= APP_MAX_BODY) {
+        memset(&b, 0, sizeof(b));
+        sb_fmt(&b, "<%s><body>", tag);
+        sb_xml(&b, body);
+        sb_str(&b, "</body></message>");
+        if (!b.oom && b.d) {
+            r = jid_user(n, to, NULL) ? xmpp_route_message(n, c, b.d, strlen(b.d), sizeof(tag) - 1, to) : ROUTE_UNKNOWN;
+        }
+        free(b.d);
+    }
+    memset(&b, 0, sizeof(b));
+    sb_fmt(&b, "<iq type='result'%s><message xmlns='" NS_MESSAGE "' state='%s'/></iq>", idattr, states[r]);
+    xmpp_send_sb(n, c, &b);
+}
+
+/* The Arena app's requests: 1 if this was one. The first child decides, as
+ * the text of a message can have anything in it. */
+static int app_iq(gcs_native *n, conn *c, const char *s, size_t len, size_t taglen, const char *type, const char *idattr)
+{
+    const char *tag = s + taglen + 2, *gt;
+    size_t tl;
+    char ns[32];
+    if (taglen + 2 >= len || *tag != '<' || !(gt = (const char *)memchr(tag, '>', (size_t)(s + len - tag)))) {
+        return 0;
+    }
+    tag++;
+    tl = (size_t)(gt - tag);
+    attr(tag, tl, "xmlns", ns, sizeof(ns));
+    if (!strcmp(ns, NS_LOGIN) && !strcmp(type, "set")) {
+        app_login(n, c, s, len, idattr);
+    } else if (!strcmp(ns, NS_DIRECTORY) && !strcmp(type, "get") && c->xmpp_user[0]) {
+        app_directory(n, c, tag, tl, idattr);
+    } else if (!strcmp(ns, NS_MESSAGE) && !strcmp(type, "set") && c->xmpp_user[0]) {
+        app_message(n, c, s, len, taglen, idattr);
+    } else {
+        return 0;
+    }
+    return 1;
+}
+
 static void xmpp_stanza(gcs_native *n, conn *c, const char *s, size_t len, size_t taglen)
 {
     char id[64], type[16], idattr[80], user[MAX_NAME], ns[96], out[400];
-    if (n->io.log) {
+    if (n->io.log && !find_n(s, len, NS_LOGIN)) { /* that one has the IMEI, too */
         /* the stanza as it came, without the password of an auth request */
         char line[512];
         size_t k = len < sizeof(line) - 1 ? len : sizeof(line) - 1;
@@ -2495,13 +2682,16 @@ static void xmpp_stanza(gcs_native *n, conn *c, const char *s, size_t len, size_
     if (id[0]) {
         snprintf(idattr, sizeof(idattr), " id='%s'", id);
     }
+    if (app_iq(n, c, s, len, taglen, type, idattr)) {
+        return;
+    }
     if (find_n(s, len, "jabber:iq:auth") && !strcmp(type, "get")) {
         snprintf(out, sizeof(out),
                  "<iq type='result'%s><query xmlns='jabber:iq:auth'><username/><password/><resource/></query></iq>",
                  idattr);
         xmpp_send(n, c, out);
     } else if (find_n(s, len, "jabber:iq:auth") && !strcmp(type, "set")) {
-        char pw[GCSA_MAX_VALUE + 1];
+        char pw[GCSA_MAX_VALUE + 1], res[sizeof(c->xmpp_res)];
         int r;
         user[0] = pw[0] = 0;
         xml_field(s, len, "username", user, sizeof(user));
@@ -2529,17 +2719,11 @@ static void xmpp_stanza(gcs_native *n, conn *c, const char *s, size_t len, size_
         }
         if (r == GCSA_OK) {
             gcs_accounts_exists(n->acc, user, user);
-            if (c->xmpp_online) {
-                xmpp_offline(n, c);
+            if (!xml_field(s, len, "resource", res, sizeof(res))) {
+                res[0] = 0;
             }
-            copy_str(c->xmpp_user, user, sizeof(c->xmpp_user));
-            if (!xml_field(s, len, "resource", c->xmpp_res, sizeof(c->xmpp_res))) {
-                c->xmpp_res[0] = 0;
-            }
-            xml_unescape(c->xmpp_res);
-            c->xmpp_since = ++n->xmpp_ctr;
-            n->st.xmpp_logins++;
-            LOG_I("xmpp: login '%s'", c->xmpp_user);
+            xml_unescape(res);
+            xmpp_logged_in(n, c, user, res);
             snprintf(out, sizeof(out), "<iq type='result'%s/>", idattr);
         } else {
             LOG_W("xmpp: login '%s' refused: %s", user, gcs_accounts_result_str(r));

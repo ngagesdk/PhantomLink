@@ -6,6 +6,7 @@
  *
  * SPDX-License-Identifier: MIT */
 #include "gc_test.h"
+#include "gcs_accounts.h"
 #include "gcs_core.h"
 #include "gcs_direct.h"
 #include "gcs_native.h"
@@ -191,16 +192,13 @@ static void login(fake_sock *s, const gc_u8 ip[4], gc_u16 port, const char *user
     CHECK(strstr(r, "<iq type='result' id='segachat_auth'/>") != NULL);
 }
 
-static void test_friends(void)
+/* a server with no accounts, in D */
+static gcs_core *serve(void)
 {
-    static const gc_u8 ipa[4] = { 203, 0, 113, 1 }, ipb[4] = { 203, 0, 113, 2 };
     gcs_config cfg;
     gcs_io sio;
     gcs_direct_io dio;
     gcs_core *core;
-    fake_sock a, b;
-    const char *r;
-    gcs_native_stats nst;
 
     remove(ACC);
     remove(RDATA);
@@ -222,7 +220,18 @@ static void test_friends(void)
     dio.udp_send = io_udp_send;
     D = gcs_direct_create(core, &dio, NULL);
     CHECK(D != NULL);
+    return core;
+}
 
+static void test_friends(void)
+{
+    static const gc_u8 ipa[4] = { 203, 0, 113, 1 }, ipb[4] = { 203, 0, 113, 2 };
+    gcs_core *core;
+    fake_sock a, b;
+    const char *r;
+    gcs_native_stats nst;
+
+    core = serve();
     login(&a, ipa, 4000, "Alice");
     login(&b, ipb, 4001, "Bob");
 
@@ -328,9 +337,120 @@ static void test_friends(void)
     remove(RDATA);
 }
 
+/* ---- the Arena app: login, directory, receipts ---- */
+
+static void open_stream(fake_sock *s, const gc_u8 ip[4], gc_u16 port)
+{
+    memset(s, 0, sizeof(*s));
+    CHECK_EQ(gcs_direct_tcp_open(D, s, ip, port, GCSD_XMPP, 1000), 0);
+    say(s, "<stream:stream to='ngage-auth' xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams'>");
+}
+
+static int app_login(fake_sock *s, const char *user, const char *pw, const char *imei, int create, const char *state)
+{
+    char q[400], want[120];
+    snprintf(q, sizeof(q),
+             "<iq type='set' id='l'><query xmlns='phantomlink:login'><username>%s</username><password>%s</password>"
+             "<imei>%s</imei>%s</query></iq>",
+             user, pw, imei, create ? "<create/>" : "");
+    snprintf(want, sizeof(want), "<iq type='result' id='l'><query xmlns='phantomlink:login' state='%s' name='", state);
+    return strstr(say(s, q), want) != NULL;
+}
+
+static void test_app(void)
+{
+    static const gc_u8 ipa[4] = { 203, 0, 113, 1 }, ipb[4] = { 203, 0, 113, 2 };
+    gcs_core *core = serve();
+    fake_sock a, b, x;
+    const char *r;
+    char q[2000];
+    int i;
+
+    /* nothing before the login */
+    open_stream(&a, ipa, 4000);
+    r = say(&a, "<iq type='get' id='d'><query xmlns='phantomlink:directory'/></iq>");
+    CHECK(!strstr(r, "total="));
+
+    /* the first login makes the account, once the user has agreed to that */
+    CHECK(app_login(&a, "Alice", "secret", "001234567890128", 0, "unknown"));
+    CHECK(!gcs_accounts_exists(gcs_native_accounts(gcs_core_native(core)), "alice", NULL));
+    CHECK(app_login(&a, "Alice", "", "001234567890128", 1, "password"));
+    CHECK(app_login(&a, "#x", "secret", "001234567890128", 1, "name"));
+    CHECK(app_login(&a, "Alice", "secret", "001234567890128", 1, "created"));
+    open_stream(&x, ipb, 4005);
+    CHECK(app_login(&x, "alice", "secret", "001234567890128", 0, "ok"));
+    CHECK(strstr(x.rx, "name='Alice' time='2") != NULL);
+    CHECK(app_login(&x, "alice", "wrong", "001234567890128", 0, "password"));
+    CHECK(app_login(&x, "alice", "secret", "001234567890136", 0, "device"));
+    CHECK(app_login(&x, "Second", "secret", "001234567890128", 1, "owner"));
+    gcs_direct_tcp_gone(D, &x);
+
+    /* it is the account of the games, too */
+    login(&b, ipb, 4001, "O&apos;Bob");
+    say(&b, "<presence/>");
+    open_stream(&x, ipa, 4006);
+    r = say(&x, "<iq type='set' id='g'><query xmlns='jabber:iq:auth'><username>alice</username><password>secret</password>"
+                "</query></iq>");
+    CHECK(strstr(r, "<iq type='result' id='g'/>") != NULL);
+    gcs_direct_tcp_gone(D, &x);
+
+    /* the directory, and who comes and goes */
+    say(&a, "<presence/>");
+    r = say(&a, "<iq type='get' id='d'><query xmlns='phantomlink:directory'/></iq>");
+    CHECK(strstr(r, "<iq type='result' id='d'><query xmlns='phantomlink:directory' total='2'><user name='Alice' online='1'/>"
+                    "<user name='O&apos;Bob' online='1'/></query></iq>") != NULL);
+    clear(&a);
+    gcs_direct_tcp_gone(D, &b);
+    CHECK(strstr(a.rx, "<query xmlns='phantomlink:directory'><user name='O&apos;Bob' online='0'/></query>") != NULL);
+
+    /* a message is kept, then delivered; its text may look like a request */
+    r = say(&a, "<iq type='set' id='m1' to='o&apos;bob@ngage-auth'><message xmlns='phantomlink:message'>"
+                "<body>jabber:iq:auth &lt;b&gt; phantomlink:directory</body></message></iq>");
+    CHECK(strstr(r, "<iq type='result' id='m1'><message xmlns='phantomlink:message' state='kept'/></iq>") != NULL);
+    login(&b, ipb, 4002, "O&apos;Bob");
+    clear(&a);
+    r = say(&b, "<presence/>");
+    CHECK(strstr(r, "<message from='Alice@ngage-auth/Arena' to='O&apos;Bob@ngage-auth' type='chat'><body>jabber:iq:auth "
+                    "&lt;b&gt; phantomlink:directory</body><x xmlns='jabber:x:delay'") != NULL);
+    CHECK(strstr(a.rx, "<user name='O&apos;Bob' online='1'/>") != NULL);
+    clear(&b);
+    r = say(&a, "<iq type='set' id='m2' to='o&apos;bob@ngage-auth'><message xmlns='phantomlink:message'><body>hi</body>"
+                "</message></iq>");
+    CHECK(strstr(r, "id='m2'><message xmlns='phantomlink:message' state='delivered'/>") != NULL);
+    CHECK(strstr(b.rx, "type='chat'><body>hi</body></message>") != NULL);
+    r = say(&a, "<iq type='set' id='m3' to='nobody@ngage-auth'><message xmlns='phantomlink:message'><body>hi</body>"
+                "</message></iq>");
+    CHECK(strstr(r, "state='unknown'") != NULL && !strstr(r, "404"));
+    memset(q, 0, sizeof(q));
+    strcpy(q, "<iq type='set' id='m4' to='o&apos;bob@ngage-auth'><message xmlns='phantomlink:message'><body>");
+    memset(q + strlen(q), 'x', 1200);
+    strcat(q, "</body></message></iq>");
+    CHECK(strstr(say(&a, q), "state='failed'") != NULL);
+
+    /* in pages */
+    for (i = 0; i < 79; i++) {
+        snprintf(q, sizeof(q), "user%d", i);
+        CHECK_EQ(gcs_accounts_login(gcs_native_accounts(gcs_core_native(core)), q, "pw", NULL), GCSA_CREATED);
+    }
+    r = say(&a, "<iq type='get' id='d'><query xmlns='phantomlink:directory'/></iq>");
+    CHECK(strstr(r, "total='81' next='40'>") != NULL && strstr(r, "'user37'") != NULL && !strstr(r, "'user38'"));
+    r = say(&a, "<iq type='get' id='d'><query xmlns='phantomlink:directory' from='80'/></iq>");
+    CHECK(strstr(r, "total='81'><user name='user78' online='0'/></query>") != NULL);
+    r = say(&a, "<iq type='get' id='d'><query xmlns='phantomlink:directory' from='999'/></iq>");
+    CHECK(strstr(r, "total='81'></query>") != NULL);
+
+    gcs_direct_tcp_gone(D, &a);
+    gcs_direct_tcp_gone(D, &b);
+    gcs_direct_destroy(D);
+    gcs_core_destroy(core);
+    remove(ACC);
+    remove(RDATA);
+}
+
 int main(void)
 {
     RUN(test_store);
     RUN(test_friends);
+    RUN(test_app);
     TEST_MAIN_END();
 }

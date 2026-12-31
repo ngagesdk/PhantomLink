@@ -329,6 +329,35 @@ Friendship is always mutual, as the Arena menus only know friends and
 open requests. Messages to reporter@ / retrieval@ go to the score service
 as before.
 
+## Arena app
+
+The Arena app of [ngage-emu's Linux for the N-Gage](https://github.com/ngagesdk/ngage-emu)
+shows all users of the server, who of them is online, and passes messages between them. It
+speaks the SegaChat server's Jabber (port 5222, through a bridge like a game, or directly),
+with the accounts above, so a message also reaches somebody in a game with a chat, and one
+from there reaches the app. It opens the stream as sc_lib does and adds three requests:
+
+| Client sends | Server |
+| --- | --- |
+| `<iq type='set' id='1'><query xmlns='phantomlink:login'><username/><password/><imei/></query></iq>` | `<iq type='result' id='1'><query xmlns='phantomlink:login' state='S' name='N' time='T'/></iq>`: N is the name as it is stored, T the server's time (UTC, `YYYYMMDDTHH:MM:SS`) |
+| `<iq type='get' id='2'><query xmlns='phantomlink:directory' from='0'/></iq>` | `<query xmlns='phantomlink:directory' total='81' next='40'>` with up to 40 `<user name='N' online='1'/>`; without `next` it was the last page. After that each user who comes, goes or is new is sent as `<iq type='set'>` with one `<user/>` |
+| `<iq type='set' id='3' to='x@ngage-auth'><message xmlns='phantomlink:message'><body/></message></iq>` | passes it on as a `<message type='chat'>` and answers with `<message xmlns='phantomlink:message' state='R'/>`: `delivered`, `kept` (x is offline), `unknown` (no such user) or `failed` (longer than 960 bytes, or no room) |
+
+S is `ok`, `created`, `unknown` (there is no such account: the app asks, and logs in again
+with `<create/>` in the query, which creates it as a game's first login does), `password`,
+`device` (the account belongs to another N-Gage), `owner` (this N-Gage has another account),
+`name` or `full`. `<presence/>` after the login makes the user online and brings the
+messages that were kept.
+
+- Every user can see the names of all others and whether they are online, and can write to
+  them, without being friends.
+- Messages kept for a user go to the first login with a `<presence>`, also to a game's.
+- Messages lie as they are in the server's memory and `roster_data`, and nothing between the
+  bridge and the server is encrypted. The log has names, and with `log_level = 3` also texts,
+  but not the app's passwords and IMEIs.
+
+Test: `test_app` in `tests/server/test_roster.c`.
+
 ## Rankings, tournaments and activities (Play menu)
 
 The Play menu's lists and pages (aamplayui.rsc) are device pages. Lists
