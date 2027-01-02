@@ -1145,7 +1145,7 @@ static void usage(const char *argv0)
            "  --www_root=DIR       Arena device pages: news, support, lists (empty: placeholders)\n"
            "  --nglinux_dir=DIR    where the newest PhantomOS from GitHub is kept for phones that ask for\n"
            "                       updates (default gamecomms-nglinux; empty: none; needs curl; POSIX only)\n"
-           "  --nglinux_url=URL    another nglinux.zip than the newest release of ngage-emu\n"
+           "  --nglinux_url=URL    another nglinux.zip than the newest release of PhantomOS\n"
            "  --pk_web_root=DIR    Pocket Kingdom site assets and data.json output (empty: disabled)\n"
            "  --roster_data=PATH   SegaChat friends, friend requests and offline messages (empty: not kept)\n"
            "  --tournaments=PATH   tournament list for the Arena Play menu (see docs/ARENA.md)\n"

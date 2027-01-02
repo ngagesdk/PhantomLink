@@ -2,8 +2,8 @@
  *
  *  PhantomOS updates, see gcs_update.h.
  *
- *  The folder has what a phone reads (device/phantomos/ui/update.h in
- *  ngage-emu, and update.py --publish there, which writes the same):
+ *  The folder has what a phone reads (ui/update.h in
+ *  PhantomOS, and update.py --publish there, which writes the same):
  *    index.txt   "nglinux 1 <build>", then "<crc32> <length> <name>" for each file
  *    <crc32>-<n> the files in pieces of 64 KB
  *    patches.txt "<crc32> <crc32> <crc32> <length>" for each patch: the system

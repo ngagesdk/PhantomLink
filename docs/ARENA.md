@@ -331,7 +331,7 @@ as before.
 
 ## Arena app
 
-The Arena app of [ngage-emu's Linux for the N-Gage](https://github.com/ngagesdk/ngage-emu)
+The Arena app of [PhantomOS, the Linux for the N-Gage](https://github.com/ngagesdk/PhantomOS)
 shows all users of the server, who of them is online, and passes messages between them. It
 speaks the SegaChat server's Jabber (port 5222, through a bridge like a game, or directly),
 with the accounts above, so a message also reaches somebody in a game with a chat, and one

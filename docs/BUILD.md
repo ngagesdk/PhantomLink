@@ -464,8 +464,8 @@ README).
 
 ### Updates for PhantomOS
 
-N-Gages that run Linux (PhantomOS, part of
-[ngage-emu](https://github.com/ngagesdk/ngage-emu)) can update themselves
+N-Gages that run Linux
+([PhantomOS](https://github.com/ngagesdk/PhantomOS)) can update themselves
 through their bridge: System, Options, Update Linux. When a phone asks, the
 server looks whether GitHub has another release than the one it keeps, gets it
 if so, and then answers. Phones that ask within a minute get the same answer.
@@ -476,7 +476,8 @@ Nothing is asked before the first phone does.
   before for a phone that is still getting it. It answers, too, while GitHub
   cannot be reached.
 - `nglinux_url` is where `nglinux.zip` comes from, the newest release of
-  ngage-emu's `main` by default.
+  PhantomOS's `main` by default. Until January 2027 that was ngage-emu's; a
+  server that still has its address gets the copy there, which can be older.
 - `nglinux-patches.zip` of the same release, beside it, has what is different
   from the systems of the last builds. A phone with one of these gets that, some
   10 to 200 KB instead of 1.7 MB. Without it phones get the whole system.
@@ -485,7 +486,7 @@ Nothing is asked before the first phone does.
 - A phone waits up to 20 seconds. If the download takes longer it gets the
   release before; without one, it says that the server has no updates, and finds
   them a moment later.
-- What `update.py --publish` of ngage-emu wrote to `www_root/nglinux` comes
+- What `update.py --publish` of PhantomOS wrote to `www_root/nglinux` comes
   first, for a build of your own. Delete that folder to get GitHub's.
 
 The archive's names, lengths and checksums are checked, and the phone checks each

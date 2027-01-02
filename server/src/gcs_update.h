@@ -24,7 +24,7 @@
 
 #include "gc_types.h"
 
-#define GCS_UPDATE_URL "https://github.com/ngagesdk/ngage-emu/releases/download/continuous-integration/nglinux.zip"
+#define GCS_UPDATE_URL "https://github.com/ngagesdk/PhantomOS/releases/download/continuous-integration/nglinux.zip"
 
 struct gcs_native;
 typedef struct gcs_update gcs_update;
