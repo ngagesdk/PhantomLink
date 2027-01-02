@@ -40,7 +40,7 @@
  *  the lowest.  Only all-time lists exist; other periodicity values are
  *  answered with the all-time list.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

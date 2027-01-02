@@ -30,7 +30,7 @@
  *      M|bob|alice|time|xml    message for bob from alice (the stanza,
  *                              newlines escaped as character references)
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

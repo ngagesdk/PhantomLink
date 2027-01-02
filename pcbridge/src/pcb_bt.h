@@ -7,7 +7,7 @@
  *  Implemented for Windows (pcb_bt_win.c).  Other systems use the stub in
  *  pcb_bt_none.c; there the bridge can still be tested with --device-tcp.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

@@ -15,7 +15,7 @@
  *  0x00 and is synchronised again.  Arbitrary binary payloads are
  *  transported without escaping problems.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

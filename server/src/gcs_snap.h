@@ -27,7 +27,7 @@
  *  Transport independent like gcs_native: the caller passes datagrams in
  *  and sends what comes out through io.send.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

@@ -28,7 +28,7 @@
  *  SetDefaultCommPort (btregistry.lib, part of the 6.1 SDK).  Not verified
  *  on hardware yet.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

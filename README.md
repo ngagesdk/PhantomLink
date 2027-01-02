@@ -158,7 +158,7 @@ PhantomLink app points the game to it.
 
 ## License
 
-Copyright 2023-2026 Michael Fitzmayer. Released under the MIT license, see
+Copyright 2023-2027 Michael Fitzmayer. Released under the MIT license, see
 [LICENSE.md](LICENSE.md).
 
 The files in `dll/symbian/bt/` are based on Nokia's Bluetooth example code.

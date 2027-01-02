@@ -14,7 +14,7 @@
  *  server itself has no TLS, then the archive is unpacked and checked. The
  *  server goes on with everything else meanwhile. POSIX only.
  *
- *  Copyright (c) 2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2026-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

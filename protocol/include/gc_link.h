@@ -23,7 +23,7 @@
  *  embed into a Symbian active object, an Arduino loop() or a poll()
  *  based server.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

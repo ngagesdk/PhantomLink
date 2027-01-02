@@ -6,7 +6,7 @@
  *  Integers in the game's messages and streams are little endian (the
  *  N-Gage is an ARM in little endian mode); time values are 32 bit.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

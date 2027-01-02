@@ -13,7 +13,7 @@
  *  loaded at run time, so no extra import library is needed and the
  *  bridge still starts if they are missing.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

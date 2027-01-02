@@ -8,7 +8,7 @@
  *  therefore deliberately avoids <stdint.h>, dynamic memory, floating
  *  point and C99 constructs.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

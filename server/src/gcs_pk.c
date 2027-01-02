@@ -5,7 +5,7 @@
  *  0x65ce0..0x67b80, the receiver at 0x67eb8) and the Global Auction
  *  screens; docs/ARENA.md, "Pocket Kingdom game server".
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

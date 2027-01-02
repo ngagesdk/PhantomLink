@@ -32,7 +32,7 @@
  *  server answers both discovery and game messages there.  Every check
  *  passes at once.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

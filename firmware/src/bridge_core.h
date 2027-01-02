@@ -8,7 +8,7 @@
  *  test harness drive it through the functions below and receive output
  *  through bridge_io.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

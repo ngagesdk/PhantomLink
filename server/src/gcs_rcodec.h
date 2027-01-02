@@ -17,7 +17,7 @@
  *  Plain C89, no allocation in the primitives; gcs_rc_pack/unpack
  *  allocate the result with malloc.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

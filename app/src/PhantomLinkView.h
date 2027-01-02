@@ -3,7 +3,7 @@
  *  Container control with one selection list; the application swaps the
  *  list content between the games and the bridge settings.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

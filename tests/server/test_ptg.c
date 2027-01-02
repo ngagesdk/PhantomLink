@@ -19,7 +19,7 @@
  *     9), game settings (14), player records with sides (10), side
  *     changes (11), leaving (12), the start (13).
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

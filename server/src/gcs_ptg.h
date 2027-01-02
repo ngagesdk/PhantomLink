@@ -50,7 +50,7 @@
  *   - type 50 {u16 code} ends the game on the phone (3: the host left,
  *     8: no opponents left; table at 6R82.APP 0x6927c).
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

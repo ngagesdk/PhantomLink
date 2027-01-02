@@ -4,7 +4,7 @@
  *  state machine, the Bluetooth link to the bridge, the timer and the
  *  asynchronous event delivery to the game.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

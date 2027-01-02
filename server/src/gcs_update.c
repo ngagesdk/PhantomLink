@@ -11,7 +11,7 @@
  *                is there in pieces as well
  *    etag        what GitHub calls the release that this is
  *
- *  Copyright (c) 2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2026-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

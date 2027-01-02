@@ -21,7 +21,7 @@
  *  Transport independent like gcs_native: the caller owns the sockets and
  *  reports their events; sock is the caller's handle of a TCP connection.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

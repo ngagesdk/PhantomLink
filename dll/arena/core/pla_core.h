@@ -9,7 +9,7 @@
  *  send GCA messages (gc_arena.h) through pla_send() and receive the
  *  answers through the listener registered for their service.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

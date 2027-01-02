@@ -3,7 +3,7 @@
  *  Bluetooth stub for systems other than Windows.  The bridge still runs
  *  with --device-tcp (used by the automated tests).
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

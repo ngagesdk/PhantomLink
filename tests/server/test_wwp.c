@@ -14,7 +14,7 @@
  *     separated fields, the same field count in every row, board name
  *     in header field 4, the header and row sizes per board and request).
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

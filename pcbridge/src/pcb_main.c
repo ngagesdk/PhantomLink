@@ -14,7 +14,7 @@
  *  --device_tcp=PORT additionally accepts "N-Gages" over TCP on PORT.
  *  This is used by the automated tests (tests/net/gcsim --bridge=...).
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

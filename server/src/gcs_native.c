@@ -4,7 +4,7 @@
  *  The answer formats come from the parsers in the Arena DLLs
  *  (cafmlogin, cafmmenumanager, cafmcustomize, cafmplay; docs/ARENA.md).
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

@@ -6,7 +6,7 @@
  *  Wi-Fi + TCP towards the endpoint server, persistent configuration
  *  (NVS), a serial configuration console and a minimal web setup page.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

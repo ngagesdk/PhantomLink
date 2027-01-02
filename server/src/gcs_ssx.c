@@ -5,7 +5,7 @@
  *  Reference: AIRPLAYSERVER.EXE and 6R65.APP of the retail game
  *  (version 041211), static analysis only.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

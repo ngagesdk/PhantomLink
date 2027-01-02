@@ -15,7 +15,7 @@
  *  Like gc_link it is passive: no allocation, no blocking, no clock other
  *  than the millisecond counter passed into every call.  Plain C89.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

@@ -9,7 +9,7 @@
  *  with its arguments and caller; nothing is forwarded yet because the
  *  argument layouts are still unverified.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

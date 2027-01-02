@@ -6,7 +6,7 @@
  *  variant) and a patch per other variant in <app dir>\dlls\gcvN.pat (see
  *  dll/variants/gcpatch.py); the variant is rebuilt here before the copy.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

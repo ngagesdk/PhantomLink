@@ -15,7 +15,7 @@
  *  This module only registers the game class and its lobbies with the
  *  SNAP server; docs/ARENA.md, "Worms World Party", has the findings.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

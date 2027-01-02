@@ -23,7 +23,7 @@
  *  callbacks are queued as events and delivered by the adapter from an
  *  active object, just like the original library did.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

@@ -18,7 +18,7 @@
  *   - the same through gcs_native with datagrams arriving in UDP_PART
  *     pieces (gc_net.h), as a bridge sends SSX's large upload chunks.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

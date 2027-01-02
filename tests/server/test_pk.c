@@ -7,7 +7,7 @@
  *  loot bookkeeping (loot must neither appear nor vanish), limits,
  *  persistence, and one run through the SNAP game room.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

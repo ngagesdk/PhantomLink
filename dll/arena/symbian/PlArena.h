@@ -10,7 +10,7 @@
  *  The interface is a set of extern "C" functions so that the plug-ins
  *  do not depend on GCC 2.9 name mangling (ordinals in plarena.def).
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

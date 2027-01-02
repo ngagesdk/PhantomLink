@@ -21,7 +21,7 @@
  *  to the server, see gc_net.h).  Passive like gc_ppp/gc_link: no
  *  allocation, no blocking, time is passed in.  Plain C89.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

@@ -2,7 +2,7 @@
  *
  *  CRC-16, COBS, bounded reader/writer and stream framer.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

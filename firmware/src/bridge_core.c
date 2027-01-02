@@ -3,7 +3,7 @@
  *  ESP32 bridge core.  See bridge_core.h and docs/PROTOCOL.md section
  *  "Bridge behaviour".
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

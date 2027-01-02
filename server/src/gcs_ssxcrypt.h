@@ -17,7 +17,7 @@
  *  multiplication); it is meant for one key pair per server start and one
  *  decryption per session, not for speed.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

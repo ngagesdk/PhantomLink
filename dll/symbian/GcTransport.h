@@ -9,7 +9,7 @@
  *    3. RFCOMM connect, then continuous RecvOneOrMore() reads
  *  Any failure is reported to the observer and retried by the engine.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

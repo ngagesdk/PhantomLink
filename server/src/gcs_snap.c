@@ -4,7 +4,7 @@
  *  parsers in snapcomm.dll and ArenaFramework.dll (Rifts: Promise of
  *  Power, NAF 2.01.082); docs/ARENA.md lists them.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

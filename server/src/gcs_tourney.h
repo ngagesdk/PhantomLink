@@ -37,7 +37,7 @@
  *      S|id|user|value|count|time     standing of user in tournament id
  *      A|time|class|user|stat|value   activity
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

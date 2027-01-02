@@ -27,7 +27,7 @@
  *  successor.  Types 0xA0..0xAF are reserved for GCN.  Integers are big
  *  endian; the payload runs to the end of the message.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

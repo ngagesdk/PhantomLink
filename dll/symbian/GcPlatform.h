@@ -5,7 +5,7 @@
  *  docs/REVERSE_ENGINEERING.md).  Only layout and virtual-function order
  *  matter for compatibility; names are descriptive.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

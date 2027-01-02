@@ -5,7 +5,7 @@
  *  room as ArenaFramework does it, then the Rifts actions of a whole
  *  battle between two players, flow control, persistence.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

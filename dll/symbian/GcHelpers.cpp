@@ -10,7 +10,7 @@
  *    - every result is reported from an active object, never from inside
  *      the call that started the search
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

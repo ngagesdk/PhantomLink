@@ -21,7 +21,7 @@
  *  ArenaServer=203.0.113.7   ; PhantomLink server for "Arena over GPRS"
  *                            ; (IPv4 address or host name; PhantomLink app only)
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

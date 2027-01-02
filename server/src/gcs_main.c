@@ -6,7 +6,7 @@
  *  tiny UDP responder that lets ESP32 bridges find the server on a LAN
  *  without configuration.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

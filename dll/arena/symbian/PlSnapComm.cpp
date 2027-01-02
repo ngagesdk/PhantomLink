@@ -11,7 +11,7 @@
  *  stored but not called yet, because the layouts of the event structs
  *  they expect are not known.  Slot 0x9c returns the last error.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

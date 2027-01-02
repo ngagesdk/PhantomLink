@@ -13,7 +13,7 @@
  *  The entries carry the synthetic addresses of GcDeviceToDetails(), so
  *  DeclareRemoteDevice() knows which session was chosen.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

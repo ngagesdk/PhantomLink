@@ -7,7 +7,7 @@
  *  ("this"), and arguments follow in r1..r3 and on the stack. Preserve
  *  the original argument types, including structs passed by value.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

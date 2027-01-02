@@ -2,7 +2,7 @@
  *
  *  Hashes, triple DES and RSA for SSX Out of Bounds, see gcs_ssxcrypt.h.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

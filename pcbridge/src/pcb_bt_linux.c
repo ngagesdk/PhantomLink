@@ -12,7 +12,7 @@
  *  bridge needs no D-Bus library.  Only the system bus over a Unix socket
  *  with EXTERNAL authentication is supported (that is what BlueZ uses).
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

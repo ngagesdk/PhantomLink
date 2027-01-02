@@ -11,7 +11,7 @@
  *  u8 length prefix and no terminator.  Decoders ignore trailing bytes
  *  so that later protocol versions can append fields.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

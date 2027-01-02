@@ -41,7 +41,7 @@
  *  Transport independent: gcs_native feeds the datagrams of UDP port
  *  GCSX_PORT (bridges and direct clients alike).
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/

@@ -30,7 +30,7 @@
  *  gcs_core and gcs_arena: the core passes GCN messages in and sends the
  *  answers to the peer identified by key.
  *
- *  Copyright (c) 2023-2026, Michael Fitzmayer. All rights reserved.
+ *  Copyright (c) 2023-2027, Michael Fitzmayer. All rights reserved.
  *  SPDX-License-Identifier: MIT
  *
  **/
